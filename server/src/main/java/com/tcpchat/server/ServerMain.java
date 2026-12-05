@@ -16,7 +16,6 @@ public class ServerMain {
             DatabaseManager dbManager = DatabaseManager.getInstance();
             dbManager.initPool();
 
-            
             int port = Protocol.PORT;
             if (args.length > 0) {
                 port = Integer.parseInt(args[0]);
@@ -24,7 +23,6 @@ public class ServerMain {
             
             TCPServer server = new TCPServer(port);
             server.start();
-
             
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 logger.info("Đang tắt server...");
