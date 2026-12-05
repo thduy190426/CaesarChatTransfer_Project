@@ -14,6 +14,7 @@ Hệ thống Client-Server đa phân hệ (Multi-module) phát triển bằng **
 7. [Vận Hành & Triển Khai Thực Tế (Local, LAN, Cloud VPS)](#vận-hành--triển-khai-thực-tế-local-lan-cloud-vps)
 8. [Cấu Trúc Thư Mục Dự Án](#cấu-trúc-thư-mục-dự-án)
 9. [Thành Viên Thực Hiện (Nhóm 8)](#thành-viên-thực-hiện-nhóm-8)
+10. [Giấy Phép & Bản Quyền (License)](#giấy-phép--bản-quyền-license)
 
 ---
 
@@ -347,7 +348,7 @@ flowchart TD
 Mở terminal tại thư mục gốc của dự án:
 
 ```bash
-# 1. Chạy toàn bộ 71 Unit & Integration Tests:
+# 1. Chạy toàn bộ 120 Unit & Integration Tests (common: 36, client: 13, server: 71):
 mvn clean test
 
 # 2. Đóng gói ra 2 file Fat JAR độc lập:
@@ -391,7 +392,7 @@ flowchart LR
   java -jar client/target/client-1.0.0-SNAPSHOT.jar
   # Hoặc chạy class com.tcpchat.client.ClientMain từ IDE
   ```
-  *Tại hộp thoại đăng nhập:* Nhập IP `127.0.0.1` và Port `9999`.
+  *Tại hộp thoại đăng nhập (`LoginDialog`):* Mặc định đang điền sẵn IP Cloud VPS (`103.20.102.126`) và Port `9999`; nếu chạy cục bộ, đổi **Server IP** thành `127.0.0.1` rồi nhấn **Connect**.
 
 ---
 
@@ -438,10 +439,11 @@ Hệ thống sẵn sàng chạy 24/7 trên môi trường Production Cloud VPS:
 ## Cấu Trúc Thư Mục Dự Án
 
 ```text
-CaesarChatTransfer/
+CaesarChatTransfer_Project/
+├── LICENSE                                      # Giấy phép MIT License (Nhóm 8)
 ├── pom.xml                                      # Maven Root quản lý đa phân hệ
 ├── README.md                                    # Tài liệu kỹ thuật chi tiết toàn diện
-├── SETUP.md                                     # Hướng dẫn từng bước cho người mới
+├── SETUP.md                                     # Hướng dẫn từng bước cài đặt & vận hành
 │
 ├── common/                                      # Phân hệ dùng chung (Common)
 │   ├── pom.xml
@@ -496,7 +498,9 @@ CaesarChatTransfer/
         │   │   │   ├── MessageParser.java
         │   │   │   └── TCPServer.java           # Socket Server & ThreadPool
         │   │   ├── transfer/FileReceiverHandler.java # Tiếp nhận luồng byte file
-        │   │   └── ServerMain.java              # Điểm khởi chạy Server duy nhất
+        │   │   ├── ClientHandlerThread.java     # Phiên handler gắn với TCPServer
+        │   │   ├── ServerMain.java              # Điểm khởi chạy Server duy nhất
+        │   │   └── TCPServer.java               # Socket listener chính của ServerMain
         │   └── resources/
         │       ├── db.properties                # Cấu hình kết nối MySQL
         │       └── schema.sql                   # Kịch bản DDL khởi tạo CSDL
