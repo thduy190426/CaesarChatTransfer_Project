@@ -137,11 +137,11 @@ public class DatabaseManager {
         try {
             Class.forName(this.driverClass);
         } catch (ClassNotFoundException e) {
-            logger.error("Không tìm thấy JDBC Driver class: {}", this.driverClass, e);
-            throw new RuntimeException("Chưa nạp được JDBC Driver: " + this.driverClass, e);
+            logger.error("JDBC Driver class not found: {}", this.driverClass, e);
+            throw new RuntimeException("Failed to load JDBC Driver: " + this.driverClass, e);
         }
 
-        logger.info("Đang khởi tạo Database Connection Pool (size={}) tới URL: {}", this.poolSize, this.url);
+        logger.info("Initializing Database Connection Pool (size={}) to URL: {}", this.poolSize, this.url);
 
         for (int i = 0; i < this.poolSize; i++) {
             try {
@@ -150,15 +150,15 @@ public class DatabaseManager {
                     createdConnections.incrementAndGet();
                 }
             } catch (SQLException e) {
-                logger.error("Lỗi khi tạo connection thứ {}/{}", i + 1, this.poolSize, e);
+                logger.error("Error creating connection {}/{}", i + 1, this.poolSize, e);
             }
         }
 
         this.initialized = true;
         if (connectionPool.isEmpty()) {
-            logger.error("CẢNH BÁO: Connection Pool khởi tạo với 0 kết nối hợp lệ tới {}. Kiểm tra lại MySQL / db.properties!", this.url);
+            logger.error("WARNING: Connection Pool initialized with 0 valid connections to {}. Check MySQL / db.properties!", this.url);
         } else {
-            logger.info("Đã khởi tạo xong Connection Pool với {} kết nối sẵn sàng.", connectionPool.size());
+            logger.info("Connection Pool initialized with {} ready connections.", connectionPool.size());
         }
     }
 
@@ -192,7 +192,7 @@ public class DatabaseManager {
 
         
         if (conn == null || conn.isClosed() || !conn.isValid(2)) {
-            logger.warn("Connection lấy từ pool không hợp lệ/đã đóng. Đang tạo connection mới thay thế...");
+            logger.warn("Borrowed connection is invalid/closed. Creating a replacement connection...");
             if (conn != null && !conn.isClosed()) {
                 try {
                     conn.close();
@@ -213,7 +213,7 @@ public class DatabaseManager {
 
         try {
             if (conn.isClosed() || !conn.isValid(2)) {
-                logger.warn("Connection bị hỏng/đã đóng khi hoàn trả. Tạo connection mới thay thế vào pool...");
+                logger.warn("Returned connection is broken/closed. Creating a replacement connection for the pool...");
                 Connection newConn = createNewConnection();
                 connectionPool.offer(newConn);
             } else {
@@ -223,12 +223,12 @@ public class DatabaseManager {
                 }
                 boolean offered = connectionPool.offer(conn);
                 if (!offered) {
-                    logger.warn("Pool đã đầy, đóng connection trả thừa.");
+                    logger.warn("Connection pool is full; closing excess returned connection.");
                     conn.close();
                 }
             }
         } catch (SQLException e) {
-            logger.error("Lỗi khi giải phóng connection về pool", e);
+            logger.error("Error releasing connection back to pool", e);
             try {
                 conn.close();
             } catch (SQLException ignored) {
@@ -238,7 +238,7 @@ public class DatabaseManager {
 
     
     public synchronized void closePool() {
-        logger.info("Đang đóng toàn bộ connection trong Database Pool...");
+        logger.info("Closing all connections in Database Pool...");
         Connection conn;
         while ((conn = connectionPool.poll()) != null) {
             try {
@@ -246,12 +246,12 @@ public class DatabaseManager {
                     conn.close();
                 }
             } catch (SQLException e) {
-                logger.error("Lỗi khi đóng connection trong pool", e);
+                logger.error("Error closing pooled connection", e);
             }
         }
         this.initialized = false;
         this.createdConnections.set(0);
-        logger.info("Đã đóng hoàn toàn Connection Pool.");
+        logger.info("Database Connection Pool closed.");
     }
 
     

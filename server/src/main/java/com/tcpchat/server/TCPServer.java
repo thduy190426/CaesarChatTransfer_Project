@@ -31,7 +31,7 @@ public class TCPServer {
         try {
             serverSocket = new ServerSocket(port);
             isRunning = true;
-            logger.info("TCP Server đang lắng nghe trên cổng: {}", port);
+            logger.info("TCP Server listening on port: {}", port);
 
             
             startHeartbeatThread();
@@ -39,19 +39,19 @@ public class TCPServer {
             while (isRunning) {
                 try {
                     Socket clientSocket = serverSocket.accept();
-                    logger.info("Có client mới kết nối từ IP: {}", clientSocket.getInetAddress().getHostAddress());
+                    logger.info("New client connected from IP: {}", clientSocket.getInetAddress().getHostAddress());
                     
                     ClientHandlerThread clientHandler = new ClientHandlerThread(clientSocket, this);
                     activeClients.add(clientHandler);
                     threadPool.execute(clientHandler);
                 } catch (IOException e) {
                     if (isRunning) {
-                        logger.error("Lỗi khi chấp nhận kết nối từ client", e);
+                        logger.error("Error accepting client connection", e);
                     }
                 }
             }
         } catch (IOException e) {
-            logger.error("Không thể khởi động Server trên cổng {}", port, e);
+            logger.error("Failed to start server on port {}", port, e);
         } finally {
             stop();
         }
@@ -73,9 +73,9 @@ public class TCPServer {
                     threadPool.shutdownNow();
                 }
             }
-            logger.info("Đã tắt TCP Server.");
+            logger.info("TCP Server stopped.");
         } catch (IOException e) {
-            logger.error("Lỗi khi đóng ServerSocket", e);
+            logger.error("Error closing ServerSocket", e);
         }
     }
 
@@ -89,7 +89,7 @@ public class TCPServer {
                         client.checkAlive();
                     }
                 } catch (InterruptedException e) {
-                    logger.warn("Luồng Heartbeat bị gián đoạn", e);
+                    logger.warn("Heartbeat thread interrupted", e);
                     break;
                 }
             }

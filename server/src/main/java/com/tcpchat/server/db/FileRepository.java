@@ -84,9 +84,9 @@ public class FileRepository {
                     id = generatedKeys.getLong(1);
                 }
             }
-            logger.info("Đã ghi nhật ký truyền file '{}' thành công với ID: {}", fileName, id);
+            logger.info("Saved file transfer record '{}' with ID: {}", fileName, id);
         } catch (Exception e) {
-            logger.error("Lỗi khi lưu bản ghi file transfer '{}'", fileName, e);
+            logger.error("Error saving file transfer record '{}'", fileName, e);
         } finally {
             closeQuietly(generatedKeys);
             closeQuietly(stmt);
@@ -112,7 +112,7 @@ public class FileRepository {
             int updated = stmt.executeUpdate();
             return updated > 0;
         } catch (Exception e) {
-            logger.error("Lỗi khi cập nhật trạng thái truyền file ID = {}", id, e);
+            logger.error("Error updating file transfer status for ID = {}", id, e);
             return false;
         } finally {
             closeQuietly(stmt);
@@ -147,7 +147,7 @@ public class FileRepository {
                 );
             }
         } catch (Exception e) {
-            logger.error("Lỗi khi truy vấn file transfer ID = {}", id, e);
+            logger.error("Error querying file transfer ID = {}", id, e);
         } finally {
             closeQuietly(rs);
             closeQuietly(stmt);
@@ -183,7 +183,7 @@ public class FileRepository {
                 ));
             }
         } catch (Exception e) {
-            logger.error("Lỗi khi lấy danh sách file transfers", e);
+            logger.error("Error fetching file transfer list", e);
         } finally {
             closeQuietly(rs);
             closeQuietly(stmt);

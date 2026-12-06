@@ -105,15 +105,15 @@ public class MessageRepository {
             }
 
             conn.commit(); 
-            logger.info("Đã lưu tin nhắn thành công với Message ID: {}", messageId);
+            logger.info("Saved message successfully with Message ID: {}", messageId);
 
         } catch (Exception e) {
-            logger.error("Lỗi khi lưu tin nhắn vào CSDL, đang thực hiện rollback...", e);
+            logger.error("Error saving message to database, rolling back...", e);
             if (conn != null) {
                 try {
                     conn.rollback();
                 } catch (SQLException ex) {
-                    logger.error("Rollback thất bại: {}", ex.getMessage());
+                    logger.error("Rollback failed: {}", ex.getMessage());
                 }
             }
             messageId = -1;
@@ -153,7 +153,7 @@ public class MessageRepository {
                 );
             }
         } catch (Exception e) {
-            logger.error("Lỗi khi lấy tin nhắn có ID = {}", id, e);
+            logger.error("Error fetching message with ID = {}", id, e);
         } finally {
             closeQuietly(rs);
             closeQuietly(stmt);
@@ -188,7 +188,7 @@ public class MessageRepository {
                 ));
             }
         } catch (Exception e) {
-            logger.error("Lỗi khi lấy danh sách tin nhắn", e);
+            logger.error("Error fetching message list", e);
         } finally {
             closeQuietly(rs);
             closeQuietly(stmt);
@@ -220,7 +220,7 @@ public class MessageRepository {
                 }
             }
         } catch (Exception e) {
-            logger.error("Lỗi khi truy vấn tần suất ký tự cho Message ID = {}", messageId, e);
+            logger.error("Error querying char frequencies for Message ID = {}", messageId, e);
         } finally {
             closeQuietly(rs);
             closeQuietly(stmt);

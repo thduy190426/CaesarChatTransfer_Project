@@ -45,7 +45,7 @@ public class FileReceiverHandler {
     public void receiveFile(String jsonHeader) {
         FilePacket header = MessageParser.parseFilePacket(jsonHeader);
         if (header == null || header.getFileSize() == null) {
-            logger.error("Header file không hợp lệ từ {}", clientIp);
+            logger.error("Invalid file header from {}", clientIp);
             return;
         }
 
@@ -54,7 +54,7 @@ public class FileReceiverHandler {
         String mimeType = header.getMimeType();
         File saveFile = new File(UPLOAD_DIR, System.currentTimeMillis() + "_" + fileName);
         
-        logger.info("Bắt đầu nhận file: {} ({} bytes)", fileName, fileSize);
+        logger.info("Receiving file: {} ({} bytes)", fileName, fileSize);
 
         long recordId = fileRepo.saveFileTransfer(fileName, fileSize, mimeType, saveFile.getPath(), "IN_PROGRESS");
 
@@ -79,7 +79,7 @@ public class FileReceiverHandler {
             }
             
             fos.flush();
-            logger.info("Đã nhận hoàn tất file: {}", saveFile.getPath());
+            logger.info("File received successfully: {}", saveFile.getPath());
             
             fileRepo.updateFileTransferStatus(recordId, "SUCCESS");
             
@@ -95,7 +95,7 @@ public class FileReceiverHandler {
             }
 
         } catch (IOException e) {
-            logger.error("Lỗi khi nhận file, tiến hành dọn dẹp file rác", e);
+            logger.error("Error receiving file, cleaning up partial file", e);
             if (saveFile.exists()) {
                 saveFile.delete();
             }

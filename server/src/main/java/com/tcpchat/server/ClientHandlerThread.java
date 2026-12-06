@@ -79,7 +79,7 @@ public class ClientHandlerThread implements Runnable {
                             if (msg.getKey() != null && msg.getKey() >= 1 && msg.getKey() <= 25) {
                                 this.caesarKey = msg.getKey();
                             }
-                            logger.info("Nhận KEY_EXCHANGE từ {}: key={}", clientIp, msg.getKey());
+                            logger.info("Received KEY_EXCHANGE from {}: key={}", clientIp, msg.getKey());
                             break;
 
                         case Protocol.TYPE_TEXT:
@@ -87,7 +87,7 @@ public class ClientHandlerThread implements Runnable {
                             break;
 
                         case Protocol.TYPE_FILE:
-                            logger.info("Nhận yêu cầu chuyển file từ {}", clientIp);
+                            logger.info("Received FILE transfer request from {}", clientIp);
                             isReceivingFile = true;
                             try {
                                 FileReceiverHandler fileHandler = new FileReceiverHandler(in, out, clientIp, this);
@@ -103,15 +103,15 @@ public class ClientHandlerThread implements Runnable {
                             break;
 
                         default:
-                            logger.warn("Không rõ loại tin nhắn: {}", msg.getType());
+                            logger.warn("Unknown message type: {}", msg.getType());
                             break;
                     }
                 } catch (Exception e) {
-                    logger.warn("Bỏ qua tin nhắn không hợp lệ từ client {}: {}", clientIp, e.getMessage());
+                    logger.warn("Ignored invalid message from client {}: {}", clientIp, e.getMessage());
                 }
             }
         } catch (IOException e) {
-            logger.warn("Lỗi đọc dữ liệu từ client {}: {}", clientIp, e.getMessage());
+            logger.warn("Error reading data from client {}: {}", clientIp, e.getMessage());
         } finally {
             cleanup(clientIp);
         }
@@ -133,7 +133,7 @@ public class ClientHandlerThread implements Runnable {
             Map<Character, Integer> freq = CharFrequencyAnalyzer.analyze(plainText);
             long msgId = messageRepo.saveMessage(clientIp, msg.getCipherText(), key, plainText, freq);
             if (msgId < 0) {
-                logger.warn("Không thể lưu tin nhắn vào CSDL cho client {}", getClientId());
+                logger.warn("Failed to save message to database for client {}", getClientId());
             }
 
             String senderId = getClientId();
@@ -156,7 +156,7 @@ public class ClientHandlerThread implements Runnable {
             }
 
         } catch (Exception e) {
-            logger.error("Lỗi khi xử lý tin nhắn TEXT", e);
+            logger.error("Error handling TEXT message", e);
             sendError("Lỗi server: " + e.getMessage());
         }
     }
@@ -172,13 +172,13 @@ public class ClientHandlerThread implements Runnable {
     public void checkAlive() {
         if (isReceivingFile) {
             if (System.currentTimeMillis() - lastPongTime > 60000) {
-                logger.warn("Client {} bị đứng khi truyền file (>60s không có dữ liệu). Đang ngắt kết nối...", clientSocket.getInetAddress().getHostAddress());
+                logger.warn("Client {} stalled during file transfer (>60s without data). Disconnecting...", clientSocket.getInetAddress().getHostAddress());
                 cleanup(clientSocket.getInetAddress().getHostAddress());
             }
             return;
         }
         if (System.currentTimeMillis() - lastPongTime > 30000) {
-            logger.warn("Client {} không phản hồi Heartbeat. Đang ngắt kết nối...", clientSocket.getInetAddress().getHostAddress());
+            logger.warn("Client {} did not respond to Heartbeat. Disconnecting...", clientSocket.getInetAddress().getHostAddress());
             cleanup(clientSocket.getInetAddress().getHostAddress());
         }
     }
@@ -190,7 +190,7 @@ public class ClientHandlerThread implements Runnable {
                 out.flush();
             }
         } catch (IOException e) {
-            logger.error("Lỗi khi gửi dữ liệu cho client", e);
+            logger.error("Error sending data to client", e);
             cleanup(clientSocket.getInetAddress().getHostAddress());
         }
     }
@@ -210,9 +210,9 @@ public class ClientHandlerThread implements Runnable {
                 clientSocket.close();
             }
         } catch (IOException e) {
-            logger.error("Lỗi khi đóng socket client", e);
+            logger.error("Error closing client socket", e);
         }
-        logger.info("Đã ngắt kết nối với client {}", clientIp);
+        logger.info("Disconnected from client {}", clientIp);
     }
 
     private String readLineSafe(InputStream in) throws IOException {

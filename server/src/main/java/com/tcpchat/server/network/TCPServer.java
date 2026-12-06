@@ -58,8 +58,8 @@ public class TCPServer {
             serverSocket = new ServerSocket(port);
             running = true;
 
-            logger.info("=== Caesar Chat Server đã khởi động ===");
-            logger.info("Đang lắng nghe tại port: {}", serverSocket.getLocalPort());
+            logger.info("=== Caesar Chat Server started ===");
+            logger.info("Listening on port: {}", serverSocket.getLocalPort());
             logger.info("Thread Pool: core={}, max={}", ServerConfig.CORE_POOL_SIZE, ServerConfig.MAX_POOL_SIZE);
 
             
@@ -88,18 +88,18 @@ public class TCPServer {
                 } catch (SocketException e) {
                     
                     if (running) {
-                        logger.error("Lỗi khi accept connection: {}", e.getMessage());
+                        logger.error("Error accepting connection: {}", e.getMessage());
                     }
                 } catch (IOException e) {
                     
-                    logger.error("Lỗi khi xử lý client mới: {}", e.getMessage());
+                    logger.error("Error handling new client: {}", e.getMessage());
                     if (clientSocket != null) {
                         try {
                             clientSocket.close();
                         } catch (IOException ignored) {}
                     }
                 } catch (Exception e) {
-                    logger.error("Lỗi không mong muốn trong vòng lặp accept: {}", e.getMessage(), e);
+                    logger.error("Unexpected error in accept loop: {}", e.getMessage(), e);
                     if (clientSocket != null) {
                         try {
                             clientSocket.close();
@@ -112,7 +112,7 @@ public class TCPServer {
             if (threadPool != null) {
                 threadPool.shutdownNow();
             }
-            logger.error("Không thể bind port {}: {}", port, e.getMessage());
+            logger.error("Failed to bind port {}: {}", port, e.getMessage());
             throw new RuntimeException("Server không thể khởi động", e);
         } finally {
             running = false;
@@ -121,7 +121,7 @@ public class TCPServer {
 
     
     public void shutdown() {
-        logger.info("Đang shutdown server...");
+        logger.info("Shutting down server...");
         running = false;
 
         
@@ -129,7 +129,7 @@ public class TCPServer {
             try {
                 serverSocket.close();
             } catch (IOException e) {
-                logger.error("Lỗi khi đóng ServerSocket: {}", e.getMessage());
+                logger.error("Error closing ServerSocket: {}", e.getMessage());
             }
         }
 
@@ -138,7 +138,7 @@ public class TCPServer {
             threadPool.shutdown();
             try {
                 if (!threadPool.awaitTermination(ServerConfig.SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                    logger.warn("Thread pool chưa dừng hết sau {}s, forcing shutdown...",
+                    logger.warn("Thread pool did not terminate after {}s, forcing shutdown...",
                             ServerConfig.SHUTDOWN_TIMEOUT_SECONDS);
                     threadPool.shutdownNow();
                 }
@@ -148,7 +148,7 @@ public class TCPServer {
             }
         }
 
-        logger.info("Server đã shutdown hoàn tất.");
+        logger.info("Server shutdown completed.");
     }
 
     public boolean isRunning() {

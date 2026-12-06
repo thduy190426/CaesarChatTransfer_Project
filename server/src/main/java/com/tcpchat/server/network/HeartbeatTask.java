@@ -41,13 +41,13 @@ public class HeartbeatTask implements Runnable {
             
             long elapsed = System.currentTimeMillis() - target.getLastPongTime();
             if (elapsed > ServerConfig.HEARTBEAT_TIMEOUT_MS) {
-                logger.warn("Client {} heartbeat timeout ({}ms không có PONG). Đang ngắt kết nối...",
+                logger.warn("Client {} heartbeat timeout ({}ms without PONG). Disconnecting...",
                         target.getClientId(), elapsed);
                 target.disconnect();
             }
         } catch (Exception e) {
             
-            logger.error("Lỗi trong HeartbeatTask cho client {}: {}",
+            logger.error("Error in HeartbeatTask for client {}: {}",
                     target.getClientId(), e.getMessage(), e);
         }
     }

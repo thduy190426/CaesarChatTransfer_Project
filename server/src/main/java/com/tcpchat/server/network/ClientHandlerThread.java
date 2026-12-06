@@ -77,7 +77,7 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
 
     @Override
     public void run() {
-        logger.info("Client {} đã kết nối", clientId);
+        logger.info("Client {} connected", clientId);
 
         try {
             
@@ -99,11 +99,11 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
 
         } catch (SocketException e) {
             
-            logger.info("Client {} ngắt kết nối: {}", clientId, e.getMessage());
+            logger.info("Client {} disconnected: {}", clientId, e.getMessage());
         } catch (IOException e) {
-            logger.warn("Lỗi I/O với client {}: {}", clientId, e.getMessage());
+            logger.warn("I/O error with client {}: {}", clientId, e.getMessage());
         } catch (Exception e) {
-            logger.error("Lỗi không mong đợi với client {}", clientId, e);
+            logger.error("Unexpected error with client {}", clientId, e);
         } finally {
             cleanup();
         }
@@ -128,16 +128,16 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
                     handlePong();
                     break;
                 default:
-                    logger.warn("Client {} gửi loại message không hỗ trợ: {}", clientId, type);
+                    logger.warn("Client {} sent unsupported message type: {}", clientId, type);
                     break;
             }
         } catch (IllegalArgumentException e) {
             
-            logger.warn("Client {} gửi message không hợp lệ: {}", clientId, e.getMessage());
+            logger.warn("Client {} sent invalid message: {}", clientId, e.getMessage());
             sendError("Invalid message format: " + e.getMessage());
         } catch (Exception e) {
             
-            logger.error("Lỗi khi xử lý message từ client {}", clientId, e);
+            logger.error("Error processing message from client {}", clientId, e);
             sendError("Server error: " + e.getMessage());
         }
     }
@@ -154,7 +154,7 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
         }
 
         this.caesarKey = key;
-        logger.info("Client {} đã exchange key = {}", clientId, key);
+        logger.info("Client {} exchanged key = {}", clientId, key);
     }
 
     private void handleTextMessage(String jsonLine) {
@@ -183,7 +183,7 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
         String clientIp = socket.getInetAddress().getHostAddress();
         long msgId = messageRepo.saveMessage(clientIp, cipherText, caesarKey, plainText, freqMap);
         if (msgId < 0) {
-            logger.warn("Không thể lưu tin nhắn vào DB cho client {}", clientId);
+            logger.warn("Failed to save message to DB for client {}", clientId);
             
         }
 
@@ -205,7 +205,7 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
             sendMessage(MessageParser.toJson(senderResult));
         }
 
-        logger.info("Client {} — TEXT xử lý thành công: cipher='{}' → plain='{}'",
+        logger.info("Client {} - TEXT processed successfully: cipher='{}' -> plain='{}'",
                 clientId, cipherText, plainText);
     }
 
@@ -277,19 +277,19 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
             ack.setSavedPath(finalFile.toString());
             sendMessage(MessageParser.toJson(ack));
 
-            logger.info("Client {} — FILE nhận thành công: '{}' ({} bytes)",
+            logger.info("Client {} - FILE received successfully: '{}' ({} bytes)",
                     clientId, fileName, fileSize);
 
         } catch (IOException e) {
             
-            logger.error("Lỗi khi nhận file '{}' từ client {}: {}",
+            logger.error("Error receiving file '{}' from client {}: {}",
                     fileName, clientId, e.getMessage());
 
             
             try {
                 Files.deleteIfExists(tempFile);
             } catch (IOException deleteErr) {
-                logger.error("Không thể xóa file tạm: {}", tempFile, deleteErr);
+                logger.error("Failed to delete temp file: {}", tempFile, deleteErr);
             }
 
             
@@ -358,7 +358,7 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
         try {
             socket.close(); 
         } catch (IOException e) {
-            logger.debug("Lỗi khi đóng socket cho client {}: {}", clientId, e.getMessage());
+            logger.debug("Error closing socket for client {}: {}", clientId, e.getMessage());
         }
     }
 
@@ -424,10 +424,10 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
                 socket.close();
             }
         } catch (IOException e) {
-            logger.debug("Lỗi khi đóng socket {}: {}", clientId, e.getMessage());
+            logger.debug("Error closing socket {}: {}", clientId, e.getMessage());
         }
 
-        logger.info("Client {} đã ngắt kết nối, tài nguyên đã được dọn dẹp", clientId);
+        logger.info("Client {} disconnected, resources cleaned up", clientId);
     }
 
     private void closeQuietly(AutoCloseable resource) {

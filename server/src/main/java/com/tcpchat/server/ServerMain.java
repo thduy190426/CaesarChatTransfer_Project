@@ -9,7 +9,7 @@ public class ServerMain {
     private static final Logger logger = LoggerFactory.getLogger(ServerMain.class);
 
     public static void main(String[] args) {
-        logger.info("Khởi động Caesar Chat Server...");
+        logger.info("Starting Caesar Chat Server...");
 
         try {
             
@@ -25,13 +25,13 @@ public class ServerMain {
             server.start();
             
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                logger.info("Đang tắt server...");
+                logger.info("Shutting down server...");
                 server.stop();
                 dbManager.closePool();
             }));
 
         } catch (Exception e) {
-            logger.error("Lỗi khi khởi động Server: ", e);
+            logger.error("Failed to start server: ", e);
             System.exit(1);
         }
     }

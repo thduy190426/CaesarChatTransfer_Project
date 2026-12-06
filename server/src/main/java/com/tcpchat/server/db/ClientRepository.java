@@ -70,7 +70,7 @@ public class ClientRepository {
             int affected = stmt.executeUpdate();
             return affected > 0;
         } catch (Exception e) {
-            logger.error("Lỗi khi lưu thông tin Client {}:{}", ipAddress, port, e);
+            logger.error("Error saving client info {}:{}", ipAddress, port, e);
             return false;
         } finally {
             closeQuietly(stmt);
@@ -95,7 +95,7 @@ public class ClientRepository {
             int updated = stmt.executeUpdate();
             return updated > 0;
         } catch (Exception e) {
-            logger.error("Lỗi khi cập nhật trạng thái Client IP = {}", ipAddress, e);
+            logger.error("Error updating client status for IP = {}", ipAddress, e);
             return false;
         } finally {
             closeQuietly(stmt);
@@ -129,7 +129,7 @@ public class ClientRepository {
                 );
             }
         } catch (Exception e) {
-            logger.error("Lỗi khi tìm kiếm Client IP = {}", ipAddress, e);
+            logger.error("Error querying client by IP = {}", ipAddress, e);
         } finally {
             closeQuietly(rs);
             closeQuietly(stmt);
