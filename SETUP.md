@@ -28,7 +28,8 @@ Hệ thống bắt buộc phải có Database để lưu trữ dữ liệu.
    Sửa lại `db.username` và `db.password` cho trùng khớp với tài khoản MySQL trên máy bạn (có thể giữ nguyên `db.pool.size=5`).
    *Lưu ý:*
    - Không thay đổi tham số `db.url` trừ khi MySQL của bạn chạy ở một port khác ngoài `3306` hoặc khác host.
-   - Khi chạy bằng file `.jar` đóng gói, bạn có thể đặt một file `db.properties` cùng thư mục với file `.jar` — `DatabaseManager` sẽ ưu tiên đọc file bên ngoài trước để không cần build lại dự án.
+   - `DatabaseManager` tự động nạp cấu hình theo thứ tự ưu tiên: `-Ddb.config` / biến môi trường `DB_CONFIG_PATH` → `./db.properties` (thư mục chạy) → tệp `db.properties` nằm **cùng thư mục với file `.jar`** → classpath `db.properties`, đồng thời hỗ trợ ghi đè qua biến môi trường (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, `DB_POOL_SIZE`) mà không cần đóng gói lại JAR.
+   - Connection Pool khởi tạo dung lượng động theo `db.pool.size`, áp dụng giới hạn chờ mượn kết nối `10 giây` (`poll`) và tự kiểm tra/tạo mới kết nối nếu MySQL ngắt kết nối ngầm.
 
 ---
 
@@ -41,7 +42,7 @@ Hệ thống được trang bị bộ Unit Test chuẩn chỉ để đảm bảo
    ```bash
    cd C:\Users\duyho\Downloads\CaesarChatTransfer_Project
    ```
-3. Chạy lệnh sau để tải thư viện (`Gson`, `SLF4J`, `FlatLaf`, `MySQL Connector`, `JUnit 5`, `H2`) và thực thi toàn bộ **123 Unit & Integration Tests** (`common`: 37, `client`: 13, `server`: 73):
+3. Chạy lệnh sau để tải thư viện (`Gson`, `SLF4J`, `FlatLaf`, `MySQL Connector`, `JUnit 5`, `H2`) và thực thi toàn bộ **123 Unit & Integration Tests** (`common`: 37, `client`: 13, `server`: 73 — bao gồm `BroadcastIntegrationTest` kiểm thử Broadcast hai chiều + lưu DB):
    ```bash
    mvn clean test
    ```
@@ -59,7 +60,9 @@ Hệ thống được trang bị bộ Unit Test chuẩn chỉ để đảm bảo
 
 ## BƯỚC 4: CHẠY HỆ THỐNG THỰC TẾ
 
-### 4.1. Khởi động Server (Bắt buộc chạy trước)
+### 4.1. Khởi động Server (Bắt buộc chạy trước nếu dùng Localhost / LAN)
+*(Nếu bạn chỉ muốn kết nối tới **CloudVPS `103.20.102.126:9999`** — nơi dịch vụ `systemd caesarchat.service` tại `/opt/caesarchat/` đang chạy sẵn 24/7 — bạn có thể bỏ qua bước này và chuyển thẳng sang mục **4.2**).*
+
 1. **Cách 1 (Từ IDE):** Mở dự án bằng IntelliJ IDEA, Eclipse hoặc VS Code, tìm class **`com.tcpchat.server.ServerMain`** trong phân hệ `server` và bấm **Run**.
 2. **Cách 2 (Từ Terminal với Fat JAR):**
    ```bash
@@ -67,45 +70,56 @@ Hệ thống được trang bị bộ Unit Test chuẩn chỉ để đảm bảo
    # Hoặc chỉ định cổng tùy chọn (mặc định 9999):
    java -jar server/target/server-1.0.0-SNAPSHOT.jar 8888
    ```
-3. Theo dõi Console. Nếu Server khởi động thành công, bạn sẽ thấy các dòng log:
+3. Theo dõi Console (toàn bộ log phía Server dùng tiếng Anh thuần ASCII để hiển thị sạch trên mọi Terminal Windows/Linux). Nếu khởi động thành công, bạn sẽ thấy:
    ```text
-   Khởi động Caesar Chat Server...
-   Đang khởi tạo Database Connection Pool (size=5) tới URL: ...
-   Đã khởi tạo xong Connection Pool với 5 kết nối sẵn sàng.
+   Starting Caesar Chat Server...
+   Loaded database configuration from classpath db.properties
+   Initializing Database Connection Pool (size=5) to URL: jdbc:mysql://localhost:3306/caesar_chat_db?...
+   Connection Pool initialized with 5 ready connections.
+   TCP Server listening on port: 9999
    ```
 
-### 4.2. Khởi động Client
+### 4.2. Khởi động Client (Trên 1 máy hoặc nhiều máy tính khác nhau)
 1. **Cách 1 (Từ IDE):** Tìm class **`com.tcpchat.client.ClientMain`** trong phân hệ `client` và bấm **Run**.
 2. **Cách 2 (Từ Terminal với Fat JAR):**
    ```bash
    java -jar client/target/client-1.0.0-SNAPSHOT.jar
    ```
+   *Khi chạy trên máy tính khác:* Chỉ cần máy đó cài **Java 17 trở lên** và chép duy nhất tệp `client/target/client-1.0.0-SNAPSHOT.jar` (không cần cài Maven, MySQL hay tải mã nguồn nếu kết nối CloudVPS).
 3. Hộp thoại **Connect to Server** (`LoginDialog`) sẽ hiện ra yêu cầu nhập:
-   - **Server IP:** Mặc định điền sẵn IP Cloud VPS (`103.20.102.126`). Nếu bạn chạy Server trên cùng máy tính cá nhân, hãy đổi thành `127.0.0.1`.
-   - **Port:** `9999` (Port mặc định của Server).
+   - **Server IP:** Mặc định điền sẵn IP Cloud VPS **`103.20.102.126`**. Nếu chạy Server cục bộ trên cùng máy, đổi thành **`127.0.0.1`**; nếu chạy trong cùng Wi-Fi/LAN, mở Inbound Firewall TCP `9999` trên máy Server và nhập IPv4 LAN của máy Server.
+   - **Port:** **`9999`** (tất cả Client đều nhập cùng cổng đích `9999`; hệ điều hành sẽ tự cấp cổng nguồn tạm thời khác nhau cho từng Client).
 4. Bấm **Connect**.
 
-*Mẹo: Bạn có thể chạy file `ClientMain` nhiều lần để tạo ra nhiều Client độc lập kết nối cùng lúc tới Server!*
+*Mẹo: Mở 2 hoặc nhiều cửa sổ Client cùng kết nối tới cùng một Server (`103.20.102.126:9999` hoặc `127.0.0.1:9999`) để kiểm thử nhắn tin Broadcast hai chiều theo thời gian thực!*
 
 ---
 
 ## BƯỚC 5: HƯỚNG DẪN SỬ DỤNG (USER GUIDE)
 
-1. **Nhắn tin bảo mật (Caesar Cipher):**
+1. **Nhắn tin bảo mật & Broadcast hai chiều (Caesar Cipher):**
    - Ở cửa sổ Chat (`Caesar Chat Client`), nhìn góc dưới bên trái có ô **Caesar Key (1-25)** (mặc định là `7`). Bạn có thể giữ nguyên hoặc nhập một số nguyên từ `1` đến `25`.
-   - Nhập đoạn văn bản cần gửi vào ô nhập liệu bên cạnh (Ví dụ: `HELLO WORLD`).
+   - Nhập đoạn văn bản cần gửi vào ô nhập liệu bên cạnh (Ví dụ: `Hello Caesar 2026! Xin chào`).
    - Bấm nút **Send Text** (hoặc nhấn `Enter`).
-   - Client sẽ tự động gửi `KEY_EXCHANGE`, mã hóa văn bản theo khóa đã chọn và gửi bản mã lên Server. Server giải mã, lưu MySQL, đếm tần suất chữ cái và trả `TEXT_RESULT` về. Bảng tần suất ký tự bên phải sẽ tự động cập nhật theo thời gian thực.
+   - Client gửi `KEY_EXCHANGE`, mã hóa văn bản gốc (**Plain**) thành bản mã (**Cipher**) theo khóa đã chọn và gửi lên Server.
+   - Server giải mã, lưu MySQL (giao dịch ACID cho `messages` và `char_frequencies`), đếm tần suất ký tự, sau đó:
+     * Trả kết quả về **chính người gửi** (`broadcast=false`, hiển thị màu xanh lá **`Server (Plain)`**).
+     * **Phát tán (Broadcast)** tới **mọi Client khác đang kết nối** (`broadcast=true`, hiển thị màu tím kèm định danh **`<IP:Port> (Cipher [K=...])`** và **`<IP:Port> (Plain)`**).
+   - Bảng tần suất ký tự (`Frequency Analysis`) bên phải của các Client sẽ tự động cập nhật theo thời gian thực.
 
 2. **Truyền File nhị phân (Chunked Streaming 8KB):**
    - Bấm nút **Send File**.
-   - Chọn một tệp tin bất kỳ (ảnh, PDF, tài liệu, video...; hệ thống hỗ trợ tối đa **500 MB** theo `ServerConfig.MAX_FILE_SIZE`).
-   - Thanh tiến trình (`JProgressBar`) phía dưới cùng sẽ xuất hiện và cập nhật từ `0%` đến `100%` trên luồng nền `SwingWorker`, giữ cho giao diện Chat luôn mượt mà.
-   - Khi hoàn tất, hệ thống hiển thị thông báo đã nhận file và lưu tại thư mục `uploads/` trên Server.
+   - Chọn một tệp tin bất kỳ (ảnh, PDF, tài liệu, tệp nhị phân...; hệ thống hỗ trợ tối đa **500 MB** theo `ServerConfig.MAX_FILE_SIZE`).
+   - Thanh tiến trình (`JProgressBar`) phía dưới cùng sẽ cập nhật từ `0%` đến `100%` trên luồng nền `SwingWorker`, giữ giao diện mượt mà. Trong lúc đang gửi file, hệ thống chủ động tạm hoãn `TEXT`/`PONG` (`isSendingFile`/`isReceivingFile`) để bảo toàn tuyệt đối luồng byte nhị phân.
+   - Khi hoàn tất, Server gửi `FILE_ACK` (đồng bộ qua `synchronized sendMessage`) và lưu tệp tại thư mục `uploads/` trên Server (có thể đối chiếu toàn vẹn bằng `Get-FileHash -Algorithm SHA256` trên Windows và `sha256sum` trên VPS).
    
-3. **Kiểm tra dữ liệu (Database Check):**
-   - Mở lại MySQL Workbench và truy vấn:
-     `SELECT * FROM messages;`
-     `SELECT * FROM file_transfers;`
-   - Bạn sẽ thấy toàn bộ lịch sử các giao dịch vừa rồi đã được lưu vết lại chính xác từng thời điểm!
-   - Thư mục `uploads/` sẽ được tự động tạo ra trong thư mục chứa mã nguồn Server, chứa bản sao của các file bạn vừa tải lên.
+3. **Kiểm tra dữ liệu & Tài liệu sơ đồ CSDL (Database Check):**
+   - Mở MySQL Workbench (hoặc MySQL CLI trên CloudVPS) và truy vấn 4 bảng trong `caesar_chat_db`:
+     ```sql
+     SELECT * FROM clients ORDER BY client_id DESC LIMIT 10;
+     SELECT * FROM messages ORDER BY id DESC LIMIT 10;
+     SELECT * FROM char_frequencies ORDER BY id DESC LIMIT 20;
+     SELECT * FROM file_transfers ORDER BY id DESC LIMIT 10;
+     ```
+   - Thư mục `uploads/` sẽ được tự động tạo trong thư mục chạy Server, chứa bản sao các tệp đã tải lên.
+   - Bộ sơ đồ thiết kế cơ sở dữ liệu và tầng `db` được xuất riêng tại `docs/diagrams/db/` (`caesar-chat-db.dbml`, 8 tệp `.mmd`, thư mục ảnh `png/` và `svg/`).
