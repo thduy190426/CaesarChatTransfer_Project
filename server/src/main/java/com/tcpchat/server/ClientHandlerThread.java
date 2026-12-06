@@ -19,6 +19,7 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ClientHandlerThread implements Runnable {
     private static final Logger logger = LoggerFactory.getLogger(ClientHandlerThread.class);
@@ -31,6 +32,7 @@ public class ClientHandlerThread implements Runnable {
     private volatile boolean isReceivingFile = false;
     private volatile long lastPongTime;
     private Integer caesarKey = null;
+    private final AtomicBoolean cleanedUp = new AtomicBoolean(false);
     
     private final MessageRepository messageRepo;
     private final ClientRepository clientRepo;
@@ -202,9 +204,14 @@ public class ClientHandlerThread implements Runnable {
     }
 
     private void cleanup(String clientIp) {
+        if (!cleanedUp.compareAndSet(false, true)) {
+            return;
+        }
         isRunning = false;
-        server.removeClient(this);
-        clientRepo.updateClientStatus(clientIp, "DISCONNECTED");
+        if (server != null) {
+            server.removeClient(this);
+        }
+        clientRepo.updateClientStatus(clientIp, clientSocket.getPort(), "DISCONNECTED");
         try {
             if (clientSocket != null && !clientSocket.isClosed()) {
                 clientSocket.close();

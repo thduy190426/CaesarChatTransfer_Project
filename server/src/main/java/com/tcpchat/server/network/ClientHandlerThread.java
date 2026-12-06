@@ -412,7 +412,7 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
 
         
         String ip = socket.getInetAddress().getHostAddress();
-        clientRepo.updateClientStatus(ip, "DISCONNECTED");
+        clientRepo.updateClientStatus(ip, socket.getPort(), "DISCONNECTED");
 
         
         closeQuietly(dataIn);

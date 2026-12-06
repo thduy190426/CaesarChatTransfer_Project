@@ -105,6 +105,31 @@ public class ClientRepository {
         }
     }
 
+    public boolean updateClientStatus(String ipAddress, int port, String status) {
+        String sql = "UPDATE clients SET status = ?, last_active_at = CURRENT_TIMESTAMP WHERE ip_address = ? AND port = ?";
+        Connection conn = null;
+        PreparedStatement stmt = null;
+
+        try {
+            conn = dbManager.getConnection();
+            stmt = conn.prepareStatement(sql);
+            stmt.setString(1, status);
+            stmt.setString(2, ipAddress);
+            stmt.setInt(3, port);
+
+            int updated = stmt.executeUpdate();
+            return updated > 0;
+        } catch (Exception e) {
+            logger.error("Error updating client status for {}:{}", ipAddress, port, e);
+            return false;
+        } finally {
+            closeQuietly(stmt);
+            if (conn != null) {
+                dbManager.releaseConnection(conn);
+            }
+        }
+    }
+
     
     public ClientRecord getClientByIp(String ipAddress) {
         String sql = "SELECT client_id, ip_address, port, status, connected_at, last_active_at FROM clients WHERE ip_address = ? ORDER BY client_id DESC LIMIT 1";

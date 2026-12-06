@@ -22,13 +22,12 @@ public class ServerMain {
             }
             
             TCPServer server = new TCPServer(port);
-            server.start();
-            
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 logger.info("Shutting down server...");
                 server.stop();
                 dbManager.closePool();
             }));
+            server.start();
 
         } catch (Exception e) {
             logger.error("Failed to start server: ", e);
