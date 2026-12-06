@@ -11,6 +11,8 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 
 public class DatabaseManager {
@@ -19,7 +21,9 @@ public class DatabaseManager {
     private static DatabaseManager instance;
 
     private static final int DEFAULT_POOL_SIZE = 5;
-    private final ArrayBlockingQueue<Connection> connectionPool;
+    private static final long BORROW_TIMEOUT_SECONDS = 10;
+    private volatile ArrayBlockingQueue<Connection> connectionPool;
+    private final AtomicInteger createdConnections = new AtomicInteger(0);
     
     private String url;
     private String username;
@@ -49,31 +53,71 @@ public class DatabaseManager {
         }
 
         Properties props = new Properties();
-        File externalConfig = new File("db.properties");
-        if (externalConfig.exists()) {
-            try (InputStream input = new FileInputStream(externalConfig)) {
+        File configFile = resolveExternalConfigFile();
+        if (configFile != null && configFile.exists()) {
+            try (InputStream input = new FileInputStream(configFile)) {
                 props.load(input);
-                logger.info("Loaded database configuration from external file: db.properties");
+                logger.info("Loaded database configuration from external file: {}", configFile.getAbsolutePath());
             } catch (Exception e) {
-                logger.warn("Error reading external db.properties: {}", e.getMessage());
+                logger.warn("Error reading external db.properties ({}): {}", configFile.getAbsolutePath(), e.getMessage());
             }
         } else {
             try (InputStream input = getClass().getClassLoader().getResourceAsStream("db.properties")) {
                 if (input != null) {
                     props.load(input);
+                    logger.info("Loaded database configuration from classpath db.properties");
                 }
             } catch (Exception e) {
                 logger.warn("Could not load db.properties from classpath, using defaults: {}", e.getMessage());
             }
         }
 
-        this.driverClass = props.getProperty("db.driver", "com.mysql.cj.jdbc.Driver");
-        this.url = props.getProperty("db.url", "jdbc:mysql://localhost:3306/caesar_chat_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
-        this.username = props.getProperty("db.username", "root");
-        this.password = props.getProperty("db.password", "root");
-        this.poolSize = Integer.parseInt(props.getProperty("db.pool.size", String.valueOf(DEFAULT_POOL_SIZE)));
+        this.driverClass = getEnvOrProp("DB_DRIVER", props, "db.driver", "com.mysql.cj.jdbc.Driver");
+        this.url = getEnvOrProp("DB_URL", props, "db.url", "jdbc:mysql://localhost:3306/caesar_chat_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
+        this.username = getEnvOrProp("DB_USERNAME", props, "db.username", "root");
+        this.password = getEnvOrProp("DB_PASSWORD", props, "db.password", "root");
+        this.poolSize = Integer.parseInt(getEnvOrProp("DB_POOL_SIZE", props, "db.pool.size", String.valueOf(DEFAULT_POOL_SIZE)));
 
         initPool(this.url, this.username, this.password, this.driverClass, this.poolSize);
+    }
+
+    private File resolveExternalConfigFile() {
+        String configuredPath = System.getProperty("db.config");
+        if (configuredPath == null || configuredPath.isBlank()) {
+            configuredPath = System.getenv("DB_CONFIG_PATH");
+        }
+        if (configuredPath != null && !configuredPath.isBlank()) {
+            File f = new File(configuredPath.trim());
+            if (f.exists() && f.isFile()) {
+                return f;
+            }
+        }
+
+        File cwdConfig = new File("db.properties");
+        if (cwdConfig.exists() && cwdConfig.isFile()) {
+            return cwdConfig;
+        }
+
+        try {
+            File codeSource = new File(DatabaseManager.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            File baseDir = codeSource.isFile() ? codeSource.getParentFile() : codeSource;
+            if (baseDir != null) {
+                File jarDirConfig = new File(baseDir, "db.properties");
+                if (jarDirConfig.exists() && jarDirConfig.isFile()) {
+                    return jarDirConfig;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private String getEnvOrProp(String envKey, Properties props, String propKey, String defaultValue) {
+        String envVal = System.getenv(envKey);
+        if (envVal != null && !envVal.isBlank()) {
+            return envVal.trim();
+        }
+        return props.getProperty(propKey, defaultValue);
     }
 
     
@@ -87,6 +131,8 @@ public class DatabaseManager {
         this.password = password;
         this.driverClass = driverClass;
         this.poolSize = poolSize > 0 ? poolSize : DEFAULT_POOL_SIZE;
+        this.connectionPool = new ArrayBlockingQueue<>(this.poolSize);
+        this.createdConnections.set(0);
 
         try {
             Class.forName(this.driverClass);
@@ -100,14 +146,20 @@ public class DatabaseManager {
         for (int i = 0; i < this.poolSize; i++) {
             try {
                 Connection conn = createNewConnection();
-                connectionPool.offer(conn);
+                if (connectionPool.offer(conn)) {
+                    createdConnections.incrementAndGet();
+                }
             } catch (SQLException e) {
                 logger.error("Lỗi khi tạo connection thứ {}/{}", i + 1, this.poolSize, e);
             }
         }
 
         this.initialized = true;
-        logger.info("Đã khởi tạo xong Connection Pool với {} kết nối sẵn sàng.", connectionPool.size());
+        if (connectionPool.isEmpty()) {
+            logger.error("CẢNH BÁO: Connection Pool khởi tạo với 0 kết nối hợp lệ tới {}. Kiểm tra lại MySQL / db.properties!", this.url);
+        } else {
+            logger.info("Đã khởi tạo xong Connection Pool với {} kết nối sẵn sàng.", connectionPool.size());
+        }
     }
 
     
@@ -126,7 +178,17 @@ public class DatabaseManager {
         }
 
         
-        Connection conn = connectionPool.take();
+        Connection conn;
+        if (createdConnections.get() == 0) {
+            conn = createNewConnection();
+            createdConnections.incrementAndGet();
+            return conn;
+        }
+
+        conn = connectionPool.poll(BORROW_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        if (conn == null) {
+            throw new SQLException("Hết thời gian chờ lấy kết nối từ Connection Pool (" + BORROW_TIMEOUT_SECONDS + "s)");
+        }
 
         
         if (conn == null || conn.isClosed() || !conn.isValid(2)) {
@@ -188,6 +250,7 @@ public class DatabaseManager {
             }
         }
         this.initialized = false;
+        this.createdConnections.set(0);
         logger.info("Đã đóng hoàn toàn Connection Pool.");
     }
 

@@ -185,8 +185,13 @@ public class ChatWindow extends JFrame implements MessageListener {
         }
     }
 
+    private String escapeHtml(String text) {
+        if (text == null) return "";
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private void appendHtmlChat(String prefix, String message, String color) {
-        String safeMsg = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        String safeMsg = escapeHtml(message);
         chatHtml.append("<div style='margin-bottom: 5px; color: ").append(color).append(";'>")
                 .append(prefix).append(" ").append(safeMsg)
                 .append("</div>");
@@ -199,7 +204,19 @@ public class ChatWindow extends JFrame implements MessageListener {
 
     @Override
     public void onTextResultReceived(TextResult result) {
-        appendHtmlChat("<b>Server (Plain):</b>", result.getPlainText(), "#107c10"); 
+        if (result == null) return;
+        if (Boolean.TRUE.equals(result.getBroadcast())) {
+            String senderLabel = (result.getSender() != null && !result.getSender().isBlank())
+                    ? escapeHtml(result.getSender())
+                    : "Other Client";
+            if (result.getCipherText() != null && !result.getCipherText().isBlank()) {
+                String keySuffix = result.getKey() != null ? " [K=" + result.getKey() + "]" : "";
+                appendHtmlChat("<b>" + senderLabel + " (Cipher" + keySuffix + "):</b>", result.getCipherText(), "#8764b8");
+            }
+            appendHtmlChat("<b>" + senderLabel + " (Plain):</b>", result.getPlainText(), "#6b21a8");
+        } else {
+            appendHtmlChat("<b>Server (Plain):</b>", result.getPlainText(), "#107c10");
+        }
         freqPanel.updateFrequency(result.getFrequency());
     }
 

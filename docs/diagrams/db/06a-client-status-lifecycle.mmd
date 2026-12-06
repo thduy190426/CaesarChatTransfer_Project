@@ -1,0 +1,5 @@
+stateDiagram-v2
+    [*] --> CONNECTED : ClientHandlerThread.run() - saveOrUpdateClient(CONNECTED)
+    CONNECTED --> CONNECTED : Xử lý TEXT, FILE, PONG - cập nhật last_active_at
+    CONNECTED --> DISCONNECTED : Đóng socket hoặc Heartbeat timeout - updateClientStatus(DISCONNECTED)
+    DISCONNECTED --> [*]

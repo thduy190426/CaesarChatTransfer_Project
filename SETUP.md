@@ -41,7 +41,7 @@ Hệ thống được trang bị bộ Unit Test chuẩn chỉ để đảm bảo
    ```bash
    cd C:\Users\duyho\Downloads\CaesarChatTransfer_Project
    ```
-3. Chạy lệnh sau để tải thư viện (`Gson`, `SLF4J`, `FlatLaf`, `MySQL Connector`, `JUnit 5`, `H2`) và thực thi toàn bộ **120 Unit & Integration Tests** (`common`: 36, `client`: 13, `server`: 71):
+3. Chạy lệnh sau để tải thư viện (`Gson`, `SLF4J`, `FlatLaf`, `MySQL Connector`, `JUnit 5`, `H2`) và thực thi toàn bộ **123 Unit & Integration Tests** (`common`: 37, `client`: 13, `server`: 73):
    ```bash
    mvn clean test
    ```

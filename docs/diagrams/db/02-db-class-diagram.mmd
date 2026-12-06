@@ -1,0 +1,115 @@
+classDiagram
+    class ServerMain {
+        +main(String[] args) void
+    }
+
+    class ClientHandlerThread {
+        -MessageRepository messageRepo
+        -ClientRepository clientRepo
+    }
+
+    class NetworkClientHandlerThread["network.ClientHandlerThread"] {
+        -MessageRepository messageRepo
+        -FileRepository fileRepo
+        -ClientRepository clientRepo
+    }
+
+    class FileReceiverHandler {
+        -FileRepository fileRepo
+        +receiveFile(String jsonHeader) void
+    }
+
+    class DatabaseManager {
+        -DatabaseManager instance$
+        -int DEFAULT_POOL_SIZE$
+        -ArrayBlockingQueue~Connection~ connectionPool
+        -String url
+        -String username
+        -String password
+        -String driverClass
+        -int poolSize
+        -boolean initialized
+        -DatabaseManager()
+        +getInstance()$ DatabaseManager
+        +initPool() void
+        +initPool(url, username, password, driverClass, poolSize) void
+        +getConnection() Connection
+        +releaseConnection(Connection conn) void
+        +closePool() void
+        +getAvailableConnections() int
+        +getPoolSize() int
+        +isInitialized() boolean
+    }
+
+    class ClientRepository {
+        -DatabaseManager dbManager
+        +ClientRepository()
+        +ClientRepository(DatabaseManager dbManager)
+        +saveOrUpdateClient(ipAddress, port, status) boolean
+        +updateClientStatus(ipAddress, status) boolean
+        +getClientByIp(ipAddress) ClientRecord
+    }
+
+    class ClientRecord {
+        -int clientId
+        -String ipAddress
+        -int port
+        -String status
+        -Timestamp connectedAt
+        -Timestamp lastActiveAt
+    }
+
+    class MessageRepository {
+        -DatabaseManager dbManager
+        +MessageRepository()
+        +MessageRepository(DatabaseManager dbManager)
+        +saveMessage(clientIp, cipherText, shiftKey, plainText, charFrequencies) long
+        +getMessageById(long id) MessageRecord
+        +getAllMessages() List~MessageRecord~
+        +getCharFrequenciesByMessageId(long messageId) Map~Character,Integer~
+    }
+
+    class MessageRecord {
+        -long id
+        -String clientIp
+        -String cipherText
+        -int shiftKey
+        -String plainText
+        -Timestamp createdAt
+    }
+
+    class FileRepository {
+        -DatabaseManager dbManager
+        +FileRepository()
+        +FileRepository(DatabaseManager dbManager)
+        +saveFileTransfer(fileName, fileSize, mimeType, savedPath, status) long
+        +updateFileTransferStatus(long id, String status) boolean
+        +getFileTransferById(long id) FileTransferRecord
+        +getAllFileTransfers() List~FileTransferRecord~
+    }
+
+    class FileTransferRecord {
+        -long id
+        -String fileName
+        -long fileSize
+        -String mimeType
+        -String savedPath
+        -String status
+        -Timestamp transferTime
+    }
+
+    ServerMain --> DatabaseManager : initPool / closePool
+    ClientHandlerThread --> ClientRepository : uses
+    ClientHandlerThread --> MessageRepository : uses
+    NetworkClientHandlerThread --> ClientRepository : uses
+    NetworkClientHandlerThread --> MessageRepository : uses
+    NetworkClientHandlerThread --> FileRepository : uses
+    FileReceiverHandler --> FileRepository : uses
+
+    ClientRepository --> DatabaseManager : borrows/releases Connection
+    MessageRepository --> DatabaseManager : borrows/releases Connection
+    FileRepository --> DatabaseManager : borrows/releases Connection
+
+    ClientRepository *-- ClientRecord : Inner DTO
+    MessageRepository *-- MessageRecord : Inner DTO
+    FileRepository *-- FileTransferRecord : Inner DTO

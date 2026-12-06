@@ -1,0 +1,19 @@
+flowchart TD
+    Start(["saveMessage(clientIp, cipherText, shiftKey, plainText, charFrequencies)"]) --> Borrow["conn = dbManager.getConnection()"]
+    Borrow --> DisableAC["conn.setAutoCommit(false)<br/>(Bắt đầu ACID Transaction)"]
+    DisableAC --> InsertMsg["PreparedStatement(INSERT INTO messages, RETURN_GENERATED_KEYS)"]
+    InsertMsg --> ExecMsg{"executeUpdate() > 0<br/>và lấy được messageId?"}
+
+    ExecMsg -- Không / Lỗi SQL --> Rollback["conn.rollback()<br/>Gán messageId = -1"]
+    ExecMsg -- Có --> CheckFreq{"charFrequencies != null<br/>&& !isEmpty()?"}
+
+    CheckFreq -- Không --> Commit["conn.commit()<br/>Ghi dữ liệu vĩnh viễn xuống đĩa"]
+    CheckFreq -- Có --> BatchLoop["PreparedStatement(INSERT INTO char_frequencies)<br/>addBatch() cho từng ký tự -> executeBatch()"]
+    BatchLoop --> BatchOK{"executeBatch() thành công?"}
+
+    BatchOK -- Lỗi SQL --> Rollback
+    BatchOK -- Thành công --> Commit
+
+    Commit --> Finally
+    Rollback --> Finally
+    Finally["Khối finally (luôn chạy):<br/>1. closeQuietly(generatedKeys, msgStmt, freqStmt)<br/>2. dbManager.releaseConnection(conn)<br/>(Tự reset autoCommit=true & trả về Pool)"] --> Return(["Trả về messageId (>0 hoặc -1)"])

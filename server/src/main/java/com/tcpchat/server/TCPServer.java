@@ -17,7 +17,7 @@ public class TCPServer {
     private final int port;
     private ServerSocket serverSocket;
     private ExecutorService threadPool;
-    private boolean isRunning;
+    private volatile boolean isRunning;
     private List<ClientHandlerThread> activeClients;
 
     public TCPServer(int port) {
@@ -100,5 +100,28 @@ public class TCPServer {
 
     public void removeClient(ClientHandlerThread client) {
         activeClients.remove(client);
+    }
+
+    public void broadcast(String senderJson, String othersJson, ClientHandlerThread sender) {
+        boolean sentToSender = false;
+        for (ClientHandlerThread client : activeClients) {
+            if (client == sender) {
+                client.sendMessage(senderJson);
+                sentToSender = true;
+            } else {
+                client.sendMessage(othersJson);
+            }
+        }
+        if (!sentToSender && sender != null) {
+            sender.sendMessage(senderJson);
+        }
+    }
+
+    public boolean isRunning() {
+        return isRunning;
+    }
+
+    public int getLocalPort() {
+        return serverSocket != null ? serverSocket.getLocalPort() : port;
     }
 }

@@ -1,0 +1,18 @@
+flowchart TD
+    Start(["DatabaseManager.initPool()"]) --> CheckInit{"initialized == true?"}
+    CheckInit -- Có --> Skip(["Bỏ qua, pool đã sẵn sàng"])
+    CheckInit -- Không --> CheckExt{"Tồn tại file ./db.properties<br/>cùng thư mục chạy?"}
+
+    CheckExt -- Có --> LoadExt["Đọc từ FileInputStream('./db.properties')<br/>(Ưu tiên 1: Cấu hình VPS/Production)"]
+    CheckExt -- Không --> CheckCP{"Tồn tại db.properties<br/>trong Classpath JAR?"}
+
+    CheckCP -- Có --> LoadCP["Đọc từ ClassLoader.getResourceAsStream('db.properties')<br/>(Ưu tiên 2: server/src/main/resources)"]
+    CheckCP -- Không --> Fallback["Dùng giá trị mặc định trong code<br/>(Ưu tiên 3: localhost:3306, pool=5)"]
+
+    LoadExt --> ParseProps
+    LoadCP --> ParseProps
+    Fallback --> ParseProps
+
+    ParseProps["Đọc 5 khóa cấu hình:<br/>db.driver, db.url, db.username, db.password, db.pool.size"] --> LoadDriver["Class.forName(driverClass)"]
+    LoadDriver --> LoopCreate["Vòng lặp tạo N kết nối vật lý (mặc định 5)<br/>qua DriverManager.getConnection(...)"]
+    LoopCreate --> OfferQueue["Đưa vào ArrayBlockingQueue&lt;Connection&gt;<br/>và đặt initialized = true"]

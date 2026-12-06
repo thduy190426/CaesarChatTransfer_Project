@@ -86,8 +86,13 @@ public class FileReceiverHandler {
             FilePacket ack = new FilePacket(Protocol.TYPE_FILE_ACK);
             ack.setStatus("OK");
             ack.setSavedPath(saveFile.getPath());
-            out.write((MessageParser.toJson(ack) + "\n").getBytes(StandardCharsets.UTF_8));
-            out.flush();
+            String ackJson = MessageParser.toJson(ack);
+            if (parentHandler != null) {
+                parentHandler.sendMessage(ackJson);
+            } else {
+                out.write((ackJson + "\n").getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
 
         } catch (IOException e) {
             logger.error("Lỗi khi nhận file, tiến hành dọn dẹp file rác", e);
@@ -98,10 +103,15 @@ public class FileReceiverHandler {
             
             FilePacket err = new FilePacket(Protocol.TYPE_ERROR);
             err.setStatus("Lỗi khi nhận file: " + e.getMessage());
-            try {
-                out.write((MessageParser.toJson(err) + "\n").getBytes(StandardCharsets.UTF_8));
-                out.flush();
-            } catch (IOException ignored) {}
+            String errJson = MessageParser.toJson(err);
+            if (parentHandler != null) {
+                parentHandler.sendMessage(errJson);
+            } else {
+                try {
+                    out.write((errJson + "\n").getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                } catch (IOException ignored) {}
+            }
         }
     }
 }

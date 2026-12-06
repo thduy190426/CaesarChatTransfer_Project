@@ -1,6 +1,6 @@
 # CaesarChatTransfer
 
-Hệ thống Client-Server đa phân hệ (Multi-module) phát triển bằng **Java 17**, hỗ trợ trao đổi văn bản bảo mật qua thuật toán **Mã hóa Caesar** (kèm phân tích tần suất ký tự trực quan) và **Truyền tải tập tin nhị phân đa luồng** (Chunked Streaming). Hệ thống tích hợp giao diện người dùng đồ họa hiện đại (**Swing FlatLaf**), TCP Socket Server chịu tải cao với **ThreadPool & Heartbeat**, và lưu trữ dữ liệu tập trung với **MySQL Database Connection Pool**.
+Hệ thống Client-Server đa phân hệ (Multi-module) phát triển bằng **Java 17**, hỗ trợ **trao đổi tin nhắn Broadcast hai chiều thời gian thực** bảo mật qua thuật toán **Mã hóa Caesar** (kèm phân tích tần suất ký tự trực quan) và **Truyền tải tập tin nhị phân đa luồng** (Chunked Streaming). Hệ thống tích hợp giao diện người dùng đồ họa hiện đại (**Swing FlatLaf**), TCP Socket Server chịu tải cao với **ThreadPool & Heartbeat**, lưu trữ dữ liệu tập trung với **MySQL Database Connection Pool**, và đã triển khai thực tế 24/7 trên **Cloud VPS (`103.20.102.126:9999`)**.
 
 ---
 
@@ -72,10 +72,10 @@ flowchart TD
 * **Bộ phân tích tần suất (`CharFrequencyAnalyzer.java`)**: Thống kê số lần xuất hiện của các chữ cái trong chuỗi văn bản đã giải mã để phục vụ vẽ biểu đồ và phân tích thám mã.
 
 ### 2. Phân hệ `server` (Hạt nhân máy chủ trung tâm)
-* **TCPServer & ThreadPoolExecutor**: Quản lý đa kết nối đồng thời với cấu hình `CORE_POOL_SIZE = 10`, `MAX_POOL_SIZE = 50`, `ArrayBlockingQueue(100)` và chính sách hủy kết nối khi quá tải (`AbortPolicy`).
+* **TCPServer, Broadcast & ThreadPool**: Quản lý đa kết nối đồng thời (`CopyOnWriteArrayList<ClientHandlerThread>`), hỗ trợ **phát tán tin nhắn Broadcast hai chiều** giữa mọi Client đang kết nối (`TCPServer.broadcast()`) với đồng bộ hóa luồng ghi `synchronized sendMessage()` chống xen kẽ JSON.
 * **Heartbeat Mechanism (`HeartbeatTask.java`)**: Luồng kiểm tra định kỳ 10 giây/lần gửi bản tin `PING`. Tự động thu hồi tài nguyên và cập nhật trạng thái `DISCONNECTED` đối với các client không phản hồi `PONG` (zombie client).
-* **Điều phối luồng truyền nhận file (`FileReceiverHandler.java`)**: Tiếp nhận luồng byte nhị phân chunked 8KB, lưu trữ vào đĩa cứng và bảo đảm cập nhật timestamp kết nối liên tục nhằm tránh timeout. Tự động xóa file tạm `.tmp` nếu đường truyền bị gián đoạn.
-* **Database Connection Pool (`DatabaseManager.java`)**: Tự xây dựng hồ kết nối CSDL luồng an toàn (Thread-Safe) bằng `ArrayBlockingQueue<Connection>`, tự động tải cấu hình từ classpath hoặc file ngoại vi `db.properties`.
+* **Điều phối luồng truyền nhận file (`FileReceiverHandler.java`)**: Tiếp nhận luồng byte nhị phân chunked 8KB, lưu trữ vào đĩa cứng, gửi `FILE_ACK`/`ERROR` qua đường ghi đồng bộ và cập nhật timestamp kết nối liên tục nhằm tránh timeout. Tự động xóa file tạm nếu đường truyền bị gián đoạn.
+* **Database Connection Pool (`DatabaseManager.java`)**: Tự xây dựng hồ kết nối CSDL luồng an toàn (Thread-Safe) bằng `ArrayBlockingQueue<Connection>` với dung lượng động theo `db.pool.size`, thời hạn chờ mượn `poll(10s)` chống treo, tự phục hồi kết nối hỏng (`isValid(2)`), tự động dò `db.properties` (`-Ddb.config`/`DB_CONFIG_PATH` → `./db.properties` → cạnh tệp `.jar` → classpath) và hỗ trợ ghi đè qua biến môi trường (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER`, `DB_POOL_SIZE`).
 * **Tầng truy cập dữ liệu (DAO/Repository)**: Gồm `ClientRepository`, `MessageRepository`, `FileRepository` sử dụng `PreparedStatement` chống tấn công SQL Injection.
 
 ### 3. Phân hệ `client` (Ứng dụng người dùng)
@@ -103,12 +103,13 @@ sequenceDiagram
     Client->>Server: {"type":"KEY_EXCHANGE","key":7}\n
     Server-->>Client: (Ghi nhận khóa Caesar K=7)
 
-    Note over Client,Server: GIAI ĐOẠN 2: TRAO ĐỔI VĂN BẢN MÃ HÓA
+    Note over Client,Server: GIAI ĐOẠN 2: TRAO ĐỔI VĂN BẢN MÃ HÓA & BROADCAST
     Client->>Server: {"type":"TEXT","cipherText":"Olssv","key":7}\n
     Server->>Server: Giải mã: "Olssv" -> "Hello"
-    Server->>Server: Thống kê tần suất: {'h':1, 'e':1, 'l':2, 'o':1}
+    Server->>Server: Thống kê tần suất & Lưu MySQL
     Server->>DB: Lưu tin nhắn & tần suất ký tự
-    Server-->>Client: {"type":"TEXT_RESULT","plainText":"Hello","frequency":{...}}\n
+    Server-->>Client: {"type":"TEXT_RESULT","plainText":"Hello","broadcast":false,"sender":"IP:Port",...}\n
+    Note right of Server: Đồng thời phát tán (broadcast=true) tới mọi Client khác đang kết nối!
 
     Note over Client,Server: GIAI ĐOẠN 3: TRUYỀN FILE NHỊ PHÂN (CHUNKED STREAM)
     Client->>Server: {"type":"FILE","fileName":"data.pdf","fileSize":16384,"mimeType":"application/pdf"}\n
@@ -135,14 +136,19 @@ sequenceDiagram
    ```json
    {"type": "TEXT", "cipherText": "Khoor Zruog", "key": 3}
    ```
-3. **Phản hồi giải mã & tần suất (`TEXT_RESULT`)**
+3. **Phản hồi giải mã, tần suất & Broadcast (`TEXT_RESULT`)**
    ```json
    {
      "type": "TEXT_RESULT",
      "plainText": "Hello World",
-     "frequency": {"d": 1, "e": 1, "h": 1, "l": 3, "o": 2, "r": 1, "w": 1}
+     "frequency": {"d": 1, "e": 1, "h": 1, "l": 3, "o": 2, "r": 1, "w": 1},
+     "sender": "103.20.102.126:63054",
+     "cipherText": "Khoor Zruog",
+     "key": 3,
+     "broadcast": true
    }
    ```
+   *(Với chính người gửi, `broadcast` có giá trị `false`; với các Client khác trong phòng chat, `broadcast` là `true` kèm định danh `sender`).*
 4. **Header truyền file (`FILE`)**
    ```json
    {
@@ -286,6 +292,7 @@ erDiagram
   - <span style="color:#005a9e">■</span> **Me (Plain):** Văn bản gốc phía người gửi.
   - <span style="color:#0078d4">■</span> **Me (Cipher):** Bản mã đã được mã hóa Caesar gửi qua mạng.
   - <span style="color:#107c10">■</span> **Server (Plain):** Văn bản sau khi Server giải mã thành công.
+  - <span style="color:#6b21a8">■</span> **`<IP:Port>` (Cipher / Plain):** Tin nhắn Broadcast nhận thời gian thực từ các Client khác kết nối cùng Server.
   - <span style="color:#d13438">■</span> **Error / Disconnected:** Thông báo lỗi hệ thống hoặc cảnh báo mất mạng.
 * **Bảng tần suất ký tự (`FrequencyTablePanel`):** Bảng số liệu tự động cập nhật ngay khi nhận gói tin `TEXT_RESULT`.
 * **Thanh tiến trình thông minh (`JProgressBar`):** Hiển thị % truyền tải khi gửi file và tự động ẩn khi hoàn tất.
@@ -348,7 +355,7 @@ flowchart TD
 Mở terminal tại thư mục gốc của dự án:
 
 ```bash
-# 1. Chạy toàn bộ 120 Unit & Integration Tests (common: 36, client: 13, server: 71):
+# 1. Chạy toàn bộ 123 Unit & Integration Tests (common: 37, client: 13, server: 73 — gồm BroadcastIntegrationTest):
 mvn clean test
 
 # 2. Đóng gói ra 2 file Fat JAR độc lập:
@@ -423,15 +430,18 @@ Hệ thống sẵn sàng chạy 24/7 trên môi trường Production Cloud VPS:
    sudo ufw reload
    ```
    *(Lưu ý: Mở thêm cổng `9999` trong Security Groups / Ingress Rules trên trang quản trị của nhà cung cấp VPS như AWS, GCP, DigitalOcean, Oracle Cloud...)*
-4. **Tải file lên VPS và chạy nền 24/7:**
-   Đẩy 3 file: `server-1.0.0-SNAPSHOT.jar`, `schema.sql`, `db.properties` vào cùng thư mục trên VPS:
+4. **Tải file lên VPS và chạy nền 24/7 (`systemd` hoặc `nohup`):**
+   Đẩy 3 file: `server-1.0.0-SNAPSHOT.jar`, `schema.sql`, `db.properties` vào cùng thư mục trên VPS (ví dụ `/opt/caesarchat/`):
    ```bash
-   # Chạy nền với nohup:
+   # Khuyến nghị: Quản lý bằng systemd service (đang vận hành thực tế trên VPS 103.20.102.126):
+   sudo systemctl restart caesarchat.service
+   sudo systemctl status caesarchat.service
+
+   # Hoặc chạy nền với nohup:
    nohup java -jar server-1.0.0-SNAPSHOT.jar > server.log 2>&1 &
-   
-   # Kiểm tra tiến trình đang chạy:
    ps aux | grep java
    ```
+   *(`DatabaseManager` tự ưu tiên đọc `db.properties` nằm cùng thư mục với file `.jar` hoặc các biến môi trường `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_POOL_SIZE` mà không cần đóng gói lại JAR).*
 5. **Kết nối:** Bất kỳ Client nào từ khắp nơi có kết nối Internet đều có thể nhập địa chỉ `IP_VPS` và port `9999` để trò chuyện và truyền file.
 
 ---
@@ -444,6 +454,11 @@ CaesarChatTransfer_Project/
 ├── pom.xml                                      # Maven Root quản lý đa phân hệ
 ├── README.md                                    # Tài liệu kỹ thuật chi tiết toàn diện
 ├── SETUP.md                                     # Hướng dẫn từng bước cài đặt & vận hành
+├── docs/diagrams/db/                            # Bộ sơ đồ Database & tầng db xuất riêng
+│   ├── caesar-chat-db.dbml                      # Lược đồ DBML cho dbdiagram.io
+│   ├── 01-erd-schema.mmd ... 07-*.mmd           # 8 tệp sơ đồ Mermaid thuần
+│   ├── png/                                     # 8 ảnh PNG độ phân giải cao (2x)
+│   └── svg/                                     # 8 ảnh vector SVG
 │
 ├── common/                                      # Phân hệ dùng chung (Common)
 │   ├── pom.xml
@@ -505,6 +520,7 @@ CaesarChatTransfer_Project/
         │       ├── db.properties                # Cấu hình kết nối MySQL
         │       └── schema.sql                   # Kịch bản DDL khởi tạo CSDL
         └── test/java/com/tcpchat/server/
+            ├── BroadcastIntegrationTest.java    # Test tích hợp Broadcast 2 Client + lưu DB
             ├── config/ServerConfigTest.java
             ├── db/
             │   ├── ClientRepositoryTest.java

@@ -7,6 +7,10 @@ public class TextResult {
     private String type; 
     private String plainText;
     private Map<Character, Integer> frequency;
+    private String sender;
+    private String cipherText;
+    private Integer key;
+    private Boolean broadcast;
 
     public TextResult() {
         this.type = "TEXT_RESULT";
@@ -40,5 +44,37 @@ public class TextResult {
 
     public void setFrequency(Map<Character, Integer> frequency) {
         this.frequency = frequency;
+    }
+
+    public String getSender() {
+        return sender;
+    }
+
+    public void setSender(String sender) {
+        this.sender = sender;
+    }
+
+    public String getCipherText() {
+        return cipherText;
+    }
+
+    public void setCipherText(String cipherText) {
+        this.cipherText = cipherText;
+    }
+
+    public Integer getKey() {
+        return key;
+    }
+
+    public void setKey(Integer key) {
+        this.key = key;
+    }
+
+    public Boolean getBroadcast() {
+        return broadcast;
+    }
+
+    public void setBroadcast(Boolean broadcast) {
+        this.broadcast = broadcast;
     }
 }

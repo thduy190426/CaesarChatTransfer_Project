@@ -1,0 +1,40 @@
+sequenceDiagram
+    autonumber
+    participant Caller as Repository / DAO Thread
+    participant DM as DatabaseManager (Singleton)
+    participant Pool as ArrayBlockingQueue (Pool)
+    participant DB as MySQL Server
+
+    Note over Caller,DB: GIAI ĐOẠN 1: MƯỢN KẾT NỐI (getConnection)
+    Caller->>DM: getConnection()
+    alt Chưa khởi tạo (initialized == false)
+        DM->>DM: synchronized initPool()
+    end
+    DM->>Pool: take() (chờ nếu pool tạm rỗng)
+    Pool-->>DM: Connection conn
+    DM->>DB: Kiểm tra conn.isClosed() || !conn.isValid(2)
+    alt Kết nối đã đóng hoặc mất mạng (timeout)
+        DM->>DB: Đóng kết nối cũ & createNewConnection()
+        DB-->>DM: Connection mới tinh
+    end
+    DM-->>Caller: Trả về Connection hợp lệ
+
+    Note over Caller,DB: GIAI ĐOẠN 2: THỰC THI SQL (PreparedStatement)
+    Caller->>DB: executeQuery() / executeUpdate()
+    DB-->>Caller: ResultSet / GeneratedKeys
+
+    Note over Caller,DB: GIAI ĐOẠN 3: HOÀN TRẢ KẾT NỐI (releaseConnection)
+    Caller->>DM: releaseConnection(conn)
+    DM->>DB: Kiểm tra conn.isClosed() || !conn.isValid(2)
+    alt Kết nối bị hỏng trong lúc thao tác
+        DM->>DB: createNewConnection() tạo kết nối bù
+        DM->>Pool: offer(newConn)
+    else Kết nối còn sống
+        opt !conn.getAutoCommit()
+            DM->>DB: conn.setAutoCommit(true) (khôi phục trạng thái)
+        end
+        DM->>Pool: offer(conn)
+        opt Pool đã đầy (!offered)
+            DM->>DB: conn.close() (đóng kết nối dư)
+        end
+    end

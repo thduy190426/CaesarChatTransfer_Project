@@ -118,6 +118,30 @@ public class MessageParserTest {
     }
 
     @Test
+    @DisplayName("Serialize và deserialize TextResult có metadata Broadcast (sender, cipherText, key, broadcast)")
+    public void testSerializeDeserializeBroadcastTextResult() {
+        Map<Character, Integer> freq = new HashMap<>();
+        freq.put('H', 1);
+        freq.put('i', 1);
+
+        TextResult original = new TextResult("Hi", freq);
+        original.setSender("127.0.0.1:54321");
+        original.setCipherText("Op");
+        original.setKey(7);
+        original.setBroadcast(true);
+
+        String json = MessageParser.toJson(original);
+        TextResult parsed = MessageParser.parseTextResult(json);
+
+        assertNotNull(parsed);
+        assertEquals("Hi", parsed.getPlainText());
+        assertEquals("127.0.0.1:54321", parsed.getSender());
+        assertEquals("Op", parsed.getCipherText());
+        assertEquals(7, parsed.getKey());
+        assertEquals(Boolean.TRUE, parsed.getBroadcast());
+    }
+
+    @Test
     @DisplayName("Xử lý an toàn khi parse chuỗi null hoặc rỗng")
     public void testParseNullOrEmpty() {
         assertNull(MessageParser.parseMessage(null));

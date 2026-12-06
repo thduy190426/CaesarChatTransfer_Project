@@ -30,6 +30,7 @@ public class ClientHandlerThread implements Runnable {
     private volatile boolean isRunning = true;
     private volatile boolean isReceivingFile = false;
     private volatile long lastPongTime;
+    private Integer caesarKey = null;
     
     private final MessageRepository messageRepo;
     private final ClientRepository clientRepo;
@@ -40,6 +41,10 @@ public class ClientHandlerThread implements Runnable {
         this.lastPongTime = System.currentTimeMillis();
         this.messageRepo = new MessageRepository();
         this.clientRepo = new ClientRepository();
+    }
+
+    public String getClientId() {
+        return clientSocket.getInetAddress().getHostAddress() + ":" + clientSocket.getPort();
     }
 
     public void updateLastActiveTime() {
@@ -71,6 +76,9 @@ public class ClientHandlerThread implements Runnable {
 
                     switch (msg.getType()) {
                         case Protocol.TYPE_KEY_EXCHANGE:
+                            if (msg.getKey() != null && msg.getKey() >= 1 && msg.getKey() <= 25) {
+                                this.caesarKey = msg.getKey();
+                            }
                             logger.info("Nhận KEY_EXCHANGE từ {}: key={}", clientIp, msg.getKey());
                             break;
 
@@ -111,17 +119,41 @@ public class ClientHandlerThread implements Runnable {
 
     private void handleTextMessage(String clientIp, Message msg) {
         try {
-            if (msg.getKey() == null) {
-                sendError("Thiếu khóa Caesar (key)");
+            Integer key = msg.getKey() != null ? msg.getKey() : this.caesarKey;
+            if (key == null || key < 1 || key > 25) {
+                sendError("Khóa Caesar (key) phải nằm trong khoảng 1 đến 25");
+                return;
+            }
+            if (msg.getCipherText() == null || msg.getCipherText().isEmpty()) {
+                sendError("Nội dung tin nhắn (cipherText) không được rỗng");
                 return;
             }
 
-            String plainText = CaesarCipher.decrypt(msg.getCipherText(), msg.getKey());
+            String plainText = CaesarCipher.decrypt(msg.getCipherText(), key);
             Map<Character, Integer> freq = CharFrequencyAnalyzer.analyze(plainText);
-            messageRepo.saveMessage(clientIp, msg.getCipherText(), msg.getKey(), plainText, freq);
+            long msgId = messageRepo.saveMessage(clientIp, msg.getCipherText(), key, plainText, freq);
+            if (msgId < 0) {
+                logger.warn("Không thể lưu tin nhắn vào CSDL cho client {}", getClientId());
+            }
 
-            TextResult result = new TextResult(plainText, freq);
-            sendMessage(MessageParser.toJson(result));
+            String senderId = getClientId();
+            TextResult senderResult = new TextResult(plainText, freq);
+            senderResult.setSender(senderId);
+            senderResult.setCipherText(msg.getCipherText());
+            senderResult.setKey(key);
+            senderResult.setBroadcast(false);
+
+            TextResult broadcastResult = new TextResult(plainText, freq);
+            broadcastResult.setSender(senderId);
+            broadcastResult.setCipherText(msg.getCipherText());
+            broadcastResult.setKey(key);
+            broadcastResult.setBroadcast(true);
+
+            if (server != null) {
+                server.broadcast(MessageParser.toJson(senderResult), MessageParser.toJson(broadcastResult), this);
+            } else {
+                sendMessage(MessageParser.toJson(senderResult));
+            }
 
         } catch (Exception e) {
             logger.error("Lỗi khi xử lý tin nhắn TEXT", e);
@@ -151,9 +183,9 @@ public class ClientHandlerThread implements Runnable {
         }
     }
 
-    private void sendMessage(String json) {
+    public synchronized void sendMessage(String json) {
         try {
-            if (isRunning && !clientSocket.isClosed()) {
+            if (isRunning && !clientSocket.isClosed() && out != null) {
                 out.write((json + "\n").getBytes(StandardCharsets.UTF_8));
                 out.flush();
             }

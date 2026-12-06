@@ -1,0 +1,38 @@
+erDiagram
+    messages ||--o{ char_frequencies : "FK message_id (ON DELETE CASCADE)"
+    clients ||..o{ messages : "Liên kết logic qua ip_address = client_ip"
+
+    clients {
+        int client_id PK "AUTO_INCREMENT"
+        varchar ip_address "VARCHAR(45) NOT NULL"
+        int port "INT NOT NULL"
+        varchar status "VARCHAR(20) DEFAULT CONNECTED"
+        timestamp connected_at "DEFAULT CURRENT_TIMESTAMP"
+        timestamp last_active_at "ON UPDATE CURRENT_TIMESTAMP"
+    }
+
+    messages {
+        bigint id PK "AUTO_INCREMENT"
+        varchar client_ip "VARCHAR(45) NOT NULL"
+        text cipher_text "TEXT NOT NULL"
+        int shift_key "INT NOT NULL (1-25)"
+        text plain_text "TEXT NOT NULL"
+        timestamp created_at "DEFAULT CURRENT_TIMESTAMP"
+    }
+
+    char_frequencies {
+        bigint id PK "AUTO_INCREMENT"
+        bigint message_id FK "REFERENCES messages(id) ON DELETE CASCADE"
+        char ch "CHAR(1) NOT NULL"
+        int frequency "INT NOT NULL"
+    }
+
+    file_transfers {
+        bigint id PK "AUTO_INCREMENT"
+        varchar file_name "VARCHAR(255) NOT NULL"
+        bigint file_size "BIGINT NOT NULL (bytes)"
+        varchar mime_type "VARCHAR(100)"
+        varchar saved_path "VARCHAR(500)"
+        varchar status "VARCHAR(20) DEFAULT SUCCESS"
+        timestamp transfer_time "DEFAULT CURRENT_TIMESTAMP"
+    }

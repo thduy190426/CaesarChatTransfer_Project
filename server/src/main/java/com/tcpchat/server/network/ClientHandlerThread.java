@@ -47,13 +47,19 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
     private final MessageRepository messageRepo;
     private final FileRepository fileRepo;
     private final ClientRepository clientRepo;
+    private final TCPServer server;
 
     
     private ScheduledExecutorService heartbeatScheduler;
 
     
     public ClientHandlerThread(Socket socket, DatabaseManager dbManager) throws IOException {
+        this(socket, dbManager, null);
+    }
+
+    public ClientHandlerThread(Socket socket, DatabaseManager dbManager, TCPServer server) throws IOException {
         this.socket = socket;
+        this.server = server;
         this.clientId = socket.getInetAddress().getHostAddress() + ":" + socket.getPort();
         this.lastPongTime = System.currentTimeMillis();
 
@@ -182,8 +188,22 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
         }
 
         
-        TextResult result = new TextResult(plainText, freqMap);
-        sendMessage(MessageParser.toJson(result));
+        TextResult senderResult = new TextResult(plainText, freqMap);
+        senderResult.setSender(clientId);
+        senderResult.setCipherText(cipherText);
+        senderResult.setKey(caesarKey);
+        senderResult.setBroadcast(false);
+
+        if (server != null) {
+            TextResult broadcastResult = new TextResult(plainText, freqMap);
+            broadcastResult.setSender(clientId);
+            broadcastResult.setCipherText(cipherText);
+            broadcastResult.setKey(caesarKey);
+            broadcastResult.setBroadcast(true);
+            server.broadcast(MessageParser.toJson(senderResult), MessageParser.toJson(broadcastResult), this);
+        } else {
+            sendMessage(MessageParser.toJson(senderResult));
+        }
 
         logger.info("Client {} — TEXT xử lý thành công: cipher='{}' → plain='{}'",
                 clientId, cipherText, plainText);
@@ -381,6 +401,9 @@ public class ClientHandlerThread implements Runnable, HeartbeatTask.HeartbeatTar
     
     private void cleanup() {
         connected = false;
+        if (server != null) {
+            server.removeClient(this);
+        }
 
         
         if (heartbeatScheduler != null) {

@@ -1,0 +1,14 @@
+stateDiagram-v2
+    [*] --> IN_PROGRESS : FileReceiverHandler.receiveFile() ghi nhận ban đầu
+    IN_PROGRESS --> SUCCESS : Nhận đủ fileSize bytes - updateFileTransferStatus(SUCCESS)
+    IN_PROGRESS --> FAILED : Lỗi IOException - xóa file tạm và cập nhật FAILED
+    SUCCESS --> [*]
+    FAILED --> [*]
+
+    state "Luồng trực tiếp (network.ClientHandlerThread)" as DirectFlow {
+        [*] --> TempFile : Ghi từng khối 8KB vào tệp .tmp
+        TempFile --> SUCCESS_Direct : Files.move() xong - saveFileTransfer(SUCCESS)
+        TempFile --> FAILED_Direct : Lỗi IOException - xóa .tmp và saveFileTransfer(FAILED)
+        SUCCESS_Direct --> [*]
+        FAILED_Direct --> [*]
+    }

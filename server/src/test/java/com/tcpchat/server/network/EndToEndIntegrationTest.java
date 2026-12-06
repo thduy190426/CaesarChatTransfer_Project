@@ -237,4 +237,45 @@ class EndToEndIntegrationTest {
         socket.close();
         Thread.sleep(200);
     }
+
+    @Test
+    @DisplayName("Kiểm thử Broadcast nhiều Client trên network.TCPServer")
+    void testMultiClientBroadcastFlow() throws Exception {
+        try (Socket socketA = new Socket("localhost", serverPort);
+             Socket socketB = new Socket("localhost", serverPort)) {
+
+            socketA.setSoTimeout(5000);
+            socketB.setSoTimeout(5000);
+
+            PrintWriter outA = new PrintWriter(new OutputStreamWriter(socketA.getOutputStream(), StandardCharsets.UTF_8), true);
+            BufferedReader inA = new BufferedReader(new InputStreamReader(socketA.getInputStream(), StandardCharsets.UTF_8));
+            PrintWriter outB = new PrintWriter(new OutputStreamWriter(socketB.getOutputStream(), StandardCharsets.UTF_8), true);
+            BufferedReader inB = new BufferedReader(new InputStreamReader(socketB.getInputStream(), StandardCharsets.UTF_8));
+
+            Message keyA = new Message(Protocol.TYPE_KEY_EXCHANGE);
+            keyA.setKey(5);
+            outA.println(GSON.toJson(keyA));
+
+            Message keyB = new Message(Protocol.TYPE_KEY_EXCHANGE);
+            keyB.setKey(5);
+            outB.println(GSON.toJson(keyB));
+
+            Thread.sleep(250);
+
+            String cipher = CaesarCipher.encrypt("Broadcast Test", 5);
+            Message textMsg = new Message(Protocol.TYPE_TEXT);
+            textMsg.setCipherText(cipher);
+            outA.println(GSON.toJson(textMsg));
+
+            TextResult resA = GSON.fromJson(inA.readLine(), TextResult.class);
+            TextResult resB = GSON.fromJson(inB.readLine(), TextResult.class);
+
+            assertEquals("Broadcast Test", resA.getPlainText());
+            assertEquals(Boolean.FALSE, resA.getBroadcast());
+
+            assertEquals("Broadcast Test", resB.getPlainText());
+            assertEquals(Boolean.TRUE, resB.getBroadcast());
+            assertNotNull(resB.getSender());
+        }
+    }
 }

@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.List;
 import java.util.concurrent.*;
 
 
@@ -22,6 +23,7 @@ public class TCPServer {
     private volatile boolean running = false;
     private ServerSocket serverSocket;
     private ThreadPoolExecutor threadPool;
+    private final List<ClientHandlerThread> activeClients = new CopyOnWriteArrayList<>();
 
     
     public TCPServer(DatabaseManager dbManager) {
@@ -67,8 +69,14 @@ public class TCPServer {
                     clientSocket = serverSocket.accept();
 
                     
-                    ClientHandlerThread handler = new ClientHandlerThread(clientSocket, dbManager);
-                    threadPool.submit(handler);
+                    ClientHandlerThread handler = new ClientHandlerThread(clientSocket, dbManager, this);
+                    activeClients.add(handler);
+                    try {
+                        threadPool.submit(handler);
+                    } catch (RejectedExecutionException rej) {
+                        activeClients.remove(handler);
+                        throw rej;
+                    }
 
                 } catch (RejectedExecutionException e) {
                     logger.warn("Server overload, rejecting connection");
@@ -160,5 +168,24 @@ public class TCPServer {
     
     public long getTaskCount() {
         return threadPool != null ? threadPool.getTaskCount() : 0;
+    }
+
+    public void removeClient(ClientHandlerThread client) {
+        activeClients.remove(client);
+    }
+
+    public void broadcast(String senderJson, String othersJson, ClientHandlerThread sender) {
+        boolean sentToSender = false;
+        for (ClientHandlerThread client : activeClients) {
+            if (client == sender) {
+                client.sendMessage(senderJson);
+                sentToSender = true;
+            } else {
+                client.sendMessage(othersJson);
+            }
+        }
+        if (!sentToSender && sender != null) {
+            sender.sendMessage(senderJson);
+        }
     }
 }

@@ -1,0 +1,41 @@
+sequenceDiagram
+    autonumber
+    participant Main as ServerMain / ShutdownHook
+    participant Handler as ClientHandlerThread
+    participant FileH as FileReceiverHandler
+    participant Repo as DAO Repositories
+    participant DM as DatabaseManager Pool
+    participant DB as MySQL (caesar_chat_db)
+
+    Main->>DM: getInstance().initPool()
+    DM->>DB: Tạo sẵn 5 Connection vật lý
+
+    Note over Handler,DB: 1. Client kết nối TCP
+    Handler->>Repo: clientRepo.saveOrUpdateClient(ip, port, "CONNECTED")
+    Repo->>DM: getConnection() / releaseConnection()
+    Repo->>DB: INSERT INTO clients (...)
+
+    Note over Handler,DB: 2. Client gửi tin nhắn mã hóa Caesar (TEXT)
+    Handler->>Repo: messageRepo.saveMessage(ip, cipher, key, plain, freq)
+    Repo->>DM: getConnection()
+    Repo->>DB: BEGIN -> INSERT messages -> BATCH INSERT char_frequencies -> COMMIT
+    Repo->>DM: releaseConnection()
+
+    Note over Handler,DB: 3. Client truyền tệp nhị phân (FILE)
+    Handler->>FileH: receiveFile(jsonHeader)
+    FileH->>Repo: fileRepo.saveFileTransfer(..., "IN_PROGRESS")
+    Repo->>DB: INSERT INTO file_transfers (...)
+    alt Nhận đủ fileSize bytes
+        FileH->>Repo: fileRepo.updateFileTransferStatus(recordId, "SUCCESS")
+        Repo->>DB: UPDATE file_transfers SET status = 'SUCCESS'
+    else Lỗi I/O hoặc đứt kết nối
+        FileH->>Repo: fileRepo.updateFileTransferStatus(recordId, "FAILED")
+        Repo->>DB: UPDATE file_transfers SET status = 'FAILED'
+    end
+
+    Note over Handler,DB: 4. Client ngắt kết nối hoặc mất Heartbeat
+    Handler->>Repo: clientRepo.updateClientStatus(ip, "DISCONNECTED")
+    Repo->>DB: UPDATE clients SET status = 'DISCONNECTED'
+
+    Main->>DM: closePool() (khi tắt Server)
+    DM->>DB: Đóng toàn bộ Connection trong Pool

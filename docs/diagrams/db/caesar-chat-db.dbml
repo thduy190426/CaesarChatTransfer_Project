@@ -1,0 +1,52 @@
+Project caesar_chat_db {
+  database_type: 'MySQL'
+  Note: 'Database schema for CaesarChatTransfer System (server/src/main/resources/schema.sql)'
+}
+
+Table clients {
+  client_id int [pk, increment]
+  ip_address varchar(45) [not null, note: 'IPv4 or IPv6 client address']
+  port int [not null, note: 'Ephemeral TCP port of client socket']
+  status varchar(20) [default: 'CONNECTED', note: 'CONNECTED | DISCONNECTED']
+  connected_at timestamp [default: `CURRENT_TIMESTAMP`]
+  last_active_at timestamp [default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
+
+  Note: '1. Table for Client connections'
+}
+
+Table messages {
+  id bigint [pk, increment]
+  client_ip varchar(45) [not null, note: 'Correlates logically with clients.ip_address']
+  cipher_text text [not null]
+  shift_key int [not null, note: 'Caesar shift key (1-25)']
+  plain_text text [not null]
+  created_at timestamp [default: `CURRENT_TIMESTAMP`]
+
+  Note: '2. Table for Caesar-encrypted messages'
+}
+
+Table char_frequencies {
+  id bigint [pk, increment]
+  message_id bigint [not null]
+  ch char(1) [not null]
+  frequency int [not null]
+
+  Note: '3. Table for Character Frequencies per message'
+}
+
+Table file_transfers {
+  id bigint [pk, increment]
+  file_name varchar(255) [not null]
+  file_size bigint [not null, note: 'File size in bytes']
+  mime_type varchar(100)
+  saved_path varchar(500)
+  status varchar(20) [default: 'SUCCESS', note: 'IN_PROGRESS | SUCCESS | FAILED']
+  transfer_time timestamp [default: `CURRENT_TIMESTAMP`]
+
+  Note: '4. Table for binary File Transfers'
+}
+
+// Physical Foreign Key defined in schema.sql
+Ref fk_char_frequencies_message: char_frequencies.message_id > messages.id [delete: cascade]
+
+// Note: messages.client_ip correlates logically with clients.ip_address (no hard FK constraint in schema.sql)
