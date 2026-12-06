@@ -20,6 +20,10 @@ public class FileTransferClient {
     }
 
     public synchronized void sendFile(File file, ProgressListener listener) throws IOException {
+        if (file == null || !file.exists() || !file.isFile()) {
+            throw new IOException("File does not exist: " + (file == null ? "null" : file.getPath()));
+        }
+
         long fileSize = file.length();
         String mimeType = Files.probeContentType(file.toPath());
         if (mimeType == null) {
@@ -45,7 +49,7 @@ public class FileTransferClient {
                 out.write(buffer, 0, read);
                 totalSent += read;
                 
-                if (listener != null) {
+                if (listener != null && fileSize > 0) {
                     int percent = (int) ((totalSent * 100) / fileSize);
                     listener.onProgress(percent);
                 }

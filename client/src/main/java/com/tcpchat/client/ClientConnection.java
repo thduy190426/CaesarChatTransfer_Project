@@ -13,6 +13,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class ClientConnection {
     private static final Logger logger = LoggerFactory.getLogger(ClientConnection.class);
@@ -23,6 +24,7 @@ public class ClientConnection {
     private FileTransferClient fileTransferClient;
     private int currentKey = -1;
     private final AtomicBoolean isSendingFile = new AtomicBoolean(false);
+    private final ReentrantLock writeLock = new ReentrantLock();
 
     public void connect(String host, int port, MessageListener listener) throws IOException {
         socket = new Socket(host, port);
@@ -42,47 +44,77 @@ public class ClientConnection {
     }
 
     public void sendKeyExchange(int key) throws IOException {
-        this.currentKey = key;
-        Message msg = new Message(Protocol.TYPE_KEY_EXCHANGE);
-        msg.setKey(key);
-        send(MessageParser.toJson(msg));
+        if (isSendingFile.get()) {
+            throw new IOException("Cannot send key exchange while file transfer is in progress");
+        }
+        writeLock.lock();
+        try {
+            if (isSendingFile.get()) {
+                throw new IOException("Cannot send key exchange while file transfer is in progress");
+            }
+            this.currentKey = key;
+            Message msg = new Message(Protocol.TYPE_KEY_EXCHANGE);
+            msg.setKey(key);
+            writeJsonLocked(MessageParser.toJson(msg));
+        } finally {
+            writeLock.unlock();
+        }
     }
 
     public void sendText(String cipherText) throws IOException {
         if (isSendingFile.get()) {
             throw new IOException("Cannot send text while file transfer is in progress");
         }
-        Message msg = new Message(Protocol.TYPE_TEXT);
-        msg.setCipherText(cipherText);
-        msg.setKey(currentKey);
-        send(MessageParser.toJson(msg));
+        writeLock.lock();
+        try {
+            if (isSendingFile.get()) {
+                throw new IOException("Cannot send text while file transfer is in progress");
+            }
+            Message msg = new Message(Protocol.TYPE_TEXT);
+            msg.setCipherText(cipherText);
+            msg.setKey(currentKey);
+            writeJsonLocked(MessageParser.toJson(msg));
+        } finally {
+            writeLock.unlock();
+        }
     }
 
     public void sendPong() {
-        if (isSendingFile.get()) {
+        if (isSendingFile.get() || !writeLock.tryLock()) {
             logger.debug("Skipping PONG because file transfer is in progress");
             return;
         }
-        Message pong = new Message(Protocol.TYPE_PONG);
         try {
-            send(MessageParser.toJson(pong));
+            if (isSendingFile.get()) {
+                logger.debug("Skipping PONG because file transfer is in progress");
+                return;
+            }
+            Message pong = new Message(Protocol.TYPE_PONG);
+            writeJsonLocked(MessageParser.toJson(pong));
         } catch (IOException e) {
             logger.warn("Failed to send PONG", e);
+        } finally {
+            writeLock.unlock();
         }
     }
 
     public void sendFile(File file, ProgressListener listener) throws IOException {
-        if (fileTransferClient != null) {
-            isSendingFile.set(true);
-            try {
-                fileTransferClient.sendFile(file, listener);
-            } finally {
-                isSendingFile.set(false);
-            }
+        if (fileTransferClient == null) {
+            return;
+        }
+        if (!isSendingFile.compareAndSet(false, true)) {
+            throw new IOException("A file transfer is already in progress");
+        }
+        writeLock.lock();
+        try {
+            fileTransferClient.sendFile(file, listener);
+        } finally {
+            isSendingFile.set(false);
+            writeLock.unlock();
         }
     }
 
-    private synchronized void send(String json) throws IOException {
+    private void writeJsonLocked(String json) throws IOException {
         if (socket != null && !socket.isClosed()) {
             out.write((json + "\n").getBytes(StandardCharsets.UTF_8));
             out.flush();
